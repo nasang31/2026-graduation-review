@@ -1,0 +1,30 @@
+# Render Blueprint
+# 저장소를 연결하고 이 파일을 읽히면 서비스가 자동으로 잡힌다.
+# 환경변수 중 sync:false 항목은 Render 대시보드에서 직접 채운다. 저장소에 넣지 않는다.
+services:
+  - type: web
+    name: kaywon-review-2027
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_PW_HASH
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_BUCKET
+        value: artwork
+      # 리허설이 끝나면 이 줄을 대시보드에서 지운다
+      - key: ALLOW_RESET
+        value: "true"

@@ -1,0 +1,252 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Bundle, LocalScore, Student, saveScore, scoreKey } from '../lib/store';
+import { imageUrl } from '../lib/api';
+import GradeGrid, { Grade } from '../components/GradeGrid';
+
+type Props = {
+  bundle: Bundle;
+  index: number;
+  scores: Map<string, LocalScore>;
+  onScored: () => void;
+  onMove: (index: number) => void;
+  onList: () => void;
+};
+
+const mm = (n: number | null) => (n == null ? null : n.toLocaleString());
+
+export default function ScoreScreen({
+  bundle, index, scores, onScored, onMove, onList,
+}: Props) {
+  const student: Student = bundle.students[index];
+
+  /**
+   * 작품 1·2·3을 항상 모두 띄운다.
+   * 미제출 작품을 숨기면 심사위원이 화면이 잘못된 줄 알거나
+   * 몇 개를 낸 학생인지 알 수 없다. 자리를 비워두고 누를 수 없게 막는다.
+   * 채점은 시스템이 0점으로 처리하므로 심사위원이 F를 누를 일은 없다.
+   */
+  const tabs = useMemo(() => {
+    const bySeq = new Map(student.artworks.map((a) => [a.seq, a]));
+    return [1, 2, 3].map((seq) => bySeq.get(seq) ?? null);
+  }, [student]);
+
+  const firstPresent = tabs.findIndex((a) => a?.isPresent);
+  const [tab, setTab] = useState(Math.max(firstPresent, 0));
+  const artwork = tabs[tab]?.isPresent ? tabs[tab] : null;
+
+  const saved = artwork ? scores.get(scoreKey(bundle.round, artwork.artworkId)) : undefined;
+  const [pick, setPick] = useState<Grade | null>(null);
+  /**
+   * 수정 중인가.
+   *
+   * 이 상태를 따로 두지 않으면 `수정`을 눌러도 화면이 안 풀린다.
+   * 저장된 등급을 그대로 다시 고른 것이 '변경 없음'으로 읽혀
+   * 잠금이 유지되기 때문이다. 작년에 심사 도중 점수를 못 고쳐
+   * 데이터베이스를 직접 열었던 문제가 이 구조에서 나왔다.
+   * 잠금은 '값이 달라졌는가'가 아니라 '수정을 시작했는가'로 판단한다.
+   */
+  const [editing, setEditing] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [leaveTo, setLeaveTo] = useState<null | (() => void)>(null);
+
+  // 학생이 바뀌면 제출된 첫 작품으로. 회전으로는 초기화되지 않는다.
+  useEffect(() => { setTab(Math.max(firstPresent, 0)); }, [index, firstPresent]);
+  useEffect(() => { setPick(null); setEditing(false); }, [index, tab]);
+
+  const held = editing || (pick !== null && pick !== saved?.grade);
+  const locked = !!saved?.isFinal && !editing;
+  /** 확정하지 않고 떠나면 잃는 것이 있는가 */
+  const unsaved = pick !== null && pick !== saved?.grade;
+
+  async function openPhoto() {
+    const url = await imageUrl(artwork?.imagePath ?? null);
+    if (url) setPhoto(url);
+  }
+
+  async function confirm() {
+    if (!pick || !artwork) return;
+    await saveScore({
+      artworkId: artwork.artworkId,
+      round: bundle.round,
+      grade: pick,
+      isFinal: true,
+      savedAt: new Date().toISOString(),   // 확정을 누른 시각. 전송 시각이 아니다
+      uploaded: false,
+    });
+    setPick(null);
+    setEditing(false);
+    onScored();
+  }
+
+  /** 확정하지 않은 선택을 두고 떠나려 할 때 한 번 잡는다. 순회 중 흔한 사고다. */
+  function guard(go: () => void) {
+    if (unsaved) setLeaveTo(() => go);
+    else { setEditing(false); go(); }
+  }
+
+  const prev = bundle.previousGrades
+    .filter((p) => p.studentId === student.studentId && p.seq === artwork?.seq)
+    .map((p) => `${p.round}차 ${p.grade}`)
+    .join(' · ');
+
+  return (
+    <div className="shell">
+      <header className="band-top">
+        <div className="top-row">
+          <button className="icon-btn" onClick={() => guard(onList)}>목록</button>
+          <div className="who">
+            <strong>{student.name}</strong>
+            <span>{student.studentNo}</span>
+            <div className="source">
+              {student.sourceTitle ?? '원작 미기재'}
+              {student.sourceAuthor ? ` · ${student.sourceAuthor}` : ''}
+            </div>
+          </div>
+          <div className="counter">{index + 1} / {bundle.students.length}</div>
+        </div>
+
+        <div className="top-row">
+          <div className="tabs" role="tablist">
+            {tabs.map((a, i) => {
+              const absent = !a?.isPresent;
+              const s = a ? scores.get(scoreKey(bundle.round, a.artworkId)) : undefined;
+              return (
+                <button
+                  key={i}
+                  className="tab"
+                  role="tab"
+                  aria-selected={i === tab}
+                  data-absent={absent}
+                  disabled={absent}
+                  onClick={() => guard(() => setTab(i))}
+                >
+                  작품 {i + 1}
+                  {absent ? <span className="absent-mark">미제출</span>
+                    : s?.isFinal ? <span className="dot done" /> : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      <main className="band-mid">
+        {!artwork ? (
+          <p style={{ color: 'var(--muted)' }}>
+            작품 {tab + 1}은 제출되지 않았습니다. 채점 대상이 아니며 0점으로 집계됩니다.
+          </p>
+        ) : (
+          <>
+            <div className="field">
+              <h2 className="artwork-title">{artwork.title}</h2>
+              {artwork.field && <span className="field-tag">{artwork.field}</span>}
+            </div>
+
+            {artwork.overview && (
+              <div className="field">
+                <div className="field-label">작업개요</div>
+                <p>{artwork.overview}</p>
+              </div>
+            )}
+
+            {artwork.keywords.length > 0 && (
+              <div className="field">
+                <div className="field-label">키워드</div>
+                <div className="keywords">
+                  {artwork.keywords.map((k, i) => <span key={i}>{k}</span>)}
+                </div>
+              </div>
+            )}
+
+            {artwork.content && (
+              <div className="field">
+                <div className="field-label">작업내용 및 목적</div>
+                <p className="body-text">{artwork.content}</p>
+              </div>
+            )}
+
+            <div className="field">
+              <div className="field-label">규격 · 재료</div>
+              <div className="spec">
+                {(artwork.sizeW || artwork.sizeH || artwork.sizeD) && (
+                  <span>
+                    <b>{mm(artwork.sizeW) ?? '—'}</b> × <b>{mm(artwork.sizeH) ?? '—'}</b> × <b>{mm(artwork.sizeD) ?? '—'}</b> mm
+                  </span>
+                )}
+                {artwork.material && <span><b>{artwork.material}</b></span>}
+              </div>
+            </div>
+
+            <button className="photo-btn" onClick={openPhoto} disabled={!artwork.imagePath}>
+              {artwork.imagePath ? '사진 보기' : '사진 없음'}
+            </button>
+
+            {prev && <p className="prev" style={{ marginTop: 14, color: 'var(--muted)', fontSize: '.82em' }}>
+              내가 준 등급 — {prev}
+            </p>}
+          </>
+        )}
+      </main>
+
+      <footer className="band-bot">
+        <GradeGrid
+          selected={pick ?? (saved?.grade as Grade) ?? null}
+          locked={locked}
+          held={held}
+          onSelect={(g) => setPick(g)}
+        />
+
+        <button
+          className="confirm"
+          data-mode={locked ? 'edit' : 'save'}
+          disabled={!artwork || (!held && !locked)}
+          onClick={() => {
+            if (locked) { setEditing(true); setPick((saved?.grade as Grade) ?? null); }
+            else confirm();
+          }}
+        >
+          {locked ? '수정' : pick ? `${pick} 확정` : '등급을 선택하세요'}
+        </button>
+
+        <div className="save-state">
+          {unsaved ? <span className="unsaved">저장 안 됨</span>
+            : editing ? <span className="unsaved">수정 중</span>
+            : saved?.isFinal ? <span className="saved">
+                저장됨 · {new Date(saved.savedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+                {!saved.uploaded && ' · 미전송'}
+              </span>
+            : <span style={{ color: 'var(--muted)' }}>미채점</span>}
+          <div className="nav">
+            <button disabled={index === 0} onClick={() => guard(() => onMove(index - 1))}>이전</button>
+            <button disabled={index === bundle.students.length - 1} onClick={() => guard(() => onMove(index + 1))}>다음</button>
+          </div>
+        </div>
+      </footer>
+
+      {photo && (
+        <div className="viewer" onClick={() => setPhoto(null)}>
+          <img src={photo} alt={`${artwork?.title ?? ''} 사진`} />
+          <button onClick={() => setPhoto(null)}>닫기</button>
+        </div>
+      )}
+
+      {leaveTo && (
+        <div className="sheet">
+          <div>
+            <h3>등급을 확정하지 않았습니다</h3>
+            <p>{pick}를 선택했지만 아직 저장되지 않았습니다.</p>
+            <div className="actions">
+              <button className="hot" onClick={async () => { await confirm(); const go = leaveTo; setLeaveTo(null); go(); }}>
+                확정하고 이동
+              </button>
+              <button onClick={() => { setPick(null); setEditing(false); const go = leaveTo; setLeaveTo(null); go(); }}>
+                선택 취소하고 이동
+              </button>
+              <button onClick={() => setLeaveTo(null)}>취소</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

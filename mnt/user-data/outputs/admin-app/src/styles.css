@@ -1,0 +1,186 @@
+/*
+  관리자 화면.
+
+  데스크탑 전용이고 폭 제한이 없다. 손가락을 배려할 필요도 없다.
+  학생 화면과 같은 색을 쓰되 밀도를 올린다. 같은 시스템이라는 것만 알아보면 된다.
+
+  이 화면의 강조는 상단의 진행 레일 하나다.
+  제출 마감 → 심사일 개시 → 심사 종료 → 회차 마감.
+  관리자가 화면을 열자마자 확인하는 것이 "지금 어디까지 왔는가"이고
+  네 단계 중 어디에 있느냐에 따라 누를 수 있는 버튼이 달라진다.
+  그래서 레일이 곧 조작 영역이다. 상태 표시와 버튼을 따로 두지 않는다.
+*/
+
+:root {
+  --paper: #fbfaf7;
+  --card: #ffffff;
+  --ink: #1d2025;
+  --muted: #6e7378;
+  --faint: #9aa0a6;
+  --line: #e4e1da;
+  --line-strong: #cfcbc1;
+  --brass: #a8801f;
+  --brass-bg: #fdf7e6;
+  --danger: #b3392e;
+  --danger-bg: #fdf0ee;
+  --ok: #3d7a5c;
+  --ok-bg: #eef6f1;
+  --radius: 6px;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; min-height: 100%; }
+
+body {
+  background: var(--paper); color: var(--ink);
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+               'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  font-size: 14px; line-height: 1.6; -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; color: inherit; border: none; background: none; cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--brass); outline-offset: 1px;
+}
+
+.top { border-bottom: 1px solid var(--line); background: var(--card); }
+.top .bar { display: flex; align-items: center; gap: 20px; padding: 12px 28px; }
+.top h1 { font-size: 15px; font-weight: 600; margin: 0; }
+.top .spacer { flex: 1; }
+
+.tabs { display: flex; gap: 2px; padding: 0 28px; }
+.tabs button {
+  padding: 10px 16px; font-size: 14px; color: var(--muted);
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+
+.page { padding: 28px; }
+.page > h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.page > .sub { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+
+/* ============================================================
+   진행 레일 — 이 화면의 중심
+   ============================================================ */
+.rail { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+
+.step {
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--card); padding: 14px 16px; text-align: left;
+  display: flex; flex-direction: column; gap: 6px; min-height: 104px;
+}
+.step .name { font-size: 13px; font-weight: 600; }
+.step .when { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.step .act { margin-top: auto; }
+
+/* 지나온 단계 */
+.step[data-state="done"] { background: var(--ok-bg); border-color: #cfe3d7; }
+.step[data-state="done"] .name { color: var(--ok); }
+/* 지금 눌러야 하는 단계 */
+.step[data-state="now"] { border-color: var(--brass); background: var(--brass-bg); }
+.step[data-state="now"] .name { color: var(--brass); }
+/* 아직 차례가 아닌 단계 */
+.step[data-state="wait"] { opacity: .5; }
+
+.mini {
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  padding: 6px 12px; font-size: 13px; background: var(--card);
+}
+.mini:hover:not(:disabled) { background: var(--paper); }
+.mini:disabled { opacity: .4; cursor: default; }
+.mini.hot { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.mini.warn { color: var(--danger); border-color: var(--danger); }
+
+.roundpick { display: flex; gap: 6px; align-items: center; }
+.roundpick button {
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  padding: 6px 14px; font-size: 13px; background: var(--card);
+}
+.roundpick button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+
+/* ============================================================
+   표
+   ============================================================ */
+.tablewrap { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th {
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  background: var(--paper); position: sticky; top: 0; z-index: 1;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--paper); }
+td.num { font-variant-numeric: tabular-nums; text-align: right; }
+td.wide { white-space: normal; min-width: 160px; }
+
+.pill {
+  display: inline-block; border-radius: 4px; padding: 1px 8px;
+  font-size: 12px; font-weight: 600;
+}
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.no { background: var(--danger-bg); color: var(--danger); }
+.pill.wait { background: #f1efe9; color: var(--muted); }
+.pill.brass { background: var(--brass-bg); color: var(--brass); }
+
+/* 점수 셀 */
+.cell {
+  min-width: 46px; text-align: center; font-variant-numeric: tabular-nums;
+  border-radius: 4px; padding: 3px 0; font-size: 13px;
+}
+.cell.empty { color: var(--faint); border: 1px dashed var(--line-strong); }
+.cell.absent { color: var(--faint); background: #f1efe9; }
+.cell.manual { background: var(--brass-bg); color: var(--brass); font-weight: 600; }
+.cell.judge { border: 1px solid var(--line); }
+button.cell:hover { background: var(--paper); }
+
+.bar-mini { height: 4px; background: var(--line); border-radius: 2px; width: 90px; overflow: hidden; display: inline-block; vertical-align: middle; }
+.bar-mini i { display: block; height: 100%; background: var(--ok); }
+
+/* ============================================================
+   알림 · 폼 · 모달
+   ============================================================ */
+.note {
+  border: 1px solid var(--line); border-left: 3px solid var(--line-strong);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card); padding: 11px 15px; margin: 0 0 18px; font-size: 13px;
+}
+.note[data-tone="brass"] { border-left-color: var(--brass); background: var(--brass-bg); }
+.note[data-tone="bad"] { border-left-color: var(--danger); background: var(--danger-bg); }
+.note[data-tone="ok"] { border-left-color: var(--ok); background: var(--ok-bg); }
+
+input[type="text"], input[type="password"], textarea, select {
+  padding: 8px 11px; background: var(--card); border: 1px solid var(--line-strong);
+  border-radius: var(--radius); color: var(--ink); font: inherit;
+}
+textarea { width: 100%; min-height: 70px; resize: vertical; }
+label.lab { display: block; font-size: 12px; font-weight: 600; margin: 0 0 5px; }
+
+.overlay {
+  position: fixed; inset: 0; z-index: 50; background: rgba(29,32,37,.4);
+  display: grid; place-items: center; padding: 24px;
+}
+.modal {
+  background: var(--card); border-radius: 10px; padding: 22px;
+  width: 100%; max-width: 460px; max-height: 82vh; overflow-y: auto;
+}
+.modal h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.modal > p { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+.modal .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+.modal ul { margin: 0 0 16px; padding-left: 18px; font-size: 13px; }
+
+.gradepick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-bottom: 14px; }
+.gradepick button {
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  padding: 9px 0; font-size: 13px; background: var(--card);
+}
+.gradepick button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+
+.center { display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+.card {
+  width: 100%; max-width: 340px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px; padding: 26px;
+}
+.card h1 { font-size: 17px; font-weight: 600; margin: 0 0 20px; }
+.card input { width: 100%; margin-bottom: 14px; }
+.card .mini.hot { width: 100%; padding: 11px; }
+.err { color: var(--danger); font-size: 13px; margin-bottom: 12px; }

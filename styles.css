@@ -1,0 +1,237 @@
+/*
+  학생 제출 화면.
+
+  심사위원 화면과 조건이 정반대다.
+  저쪽은 어두운 지하에서 한 손으로 몇 초씩 보는 도구이고
+  이쪽은 밝은 곳에서 노트북 앞에 앉아 한참 채우는 서식이다.
+  그래서 어두운 표면을 그대로 가져오지 않는다. 종이에 가까운 밝은 면으로 간다.
+
+  두 화면을 잇는 것은 강조색 하나다. 전시장 작품 라벨의 놋쇠빛.
+  밝은 배경에서 읽히도록 한 단계 어둡게 잡았다.
+
+  이 화면의 유일한 강조는 왼쪽 세로선이다.
+  이전 회차에서 가져온 칸에 붙고 학생이 고치는 순간 사라진다.
+  졸업작품은 같은 작품이 발전하는 것이라 텍스트를 물려받는데
+  그러면 1차에 쓴 문장이 3차까지 그대로 남는 일이 반드시 생긴다.
+  막지는 않는다. 눈에 띄게만 한다.
+*/
+
+:root {
+  --paper: #fbfaf7;
+  --card: #ffffff;
+  --ink: #1d2025;
+  --muted: #6e7378;
+  --faint: #9aa0a6;
+  --line: #e4e1da;
+  --line-strong: #cfcbc1;
+  --brass: #a8801f;
+  --brass-bg: #fdf7e6;
+  --danger: #b3392e;
+  --ok: #3d7a5c;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; min-height: 100%; }
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+               'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; color: inherit; border: none; background: none; cursor: pointer; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--brass); outline-offset: 1px;
+}
+
+.wrap { max-width: 880px; margin: 0 auto; padding: 0 24px 120px; }
+
+/* ============================================================
+   머리말
+   ============================================================ */
+.masthead {
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  position: sticky; top: 0; z-index: 10;
+}
+.masthead .inner {
+  max-width: 880px; margin: 0 auto; padding: 14px 24px;
+  display: flex; align-items: center; gap: 16px;
+}
+.masthead h1 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+.masthead .round { color: var(--brass); font-weight: 600; font-size: 13px; }
+.masthead .spacer { flex: 1; }
+.masthead .me { color: var(--muted); font-size: 13px; }
+
+.ghost-btn {
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  padding: 7px 13px; font-size: 13px; background: var(--card);
+}
+.ghost-btn:hover { background: var(--paper); }
+
+/* ============================================================
+   알림 띠
+   ============================================================ */
+.banner {
+  border: 1px solid var(--line); border-left: 3px solid var(--line-strong);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card);
+  padding: 12px 16px; margin: 20px 0; font-size: 14px;
+}
+.banner[data-tone="brass"] { border-left-color: var(--brass); background: var(--brass-bg); }
+.banner[data-tone="lock"] { border-left-color: var(--danger); }
+.banner[data-tone="ok"] { border-left-color: var(--ok); }
+.banner b { font-weight: 600; }
+
+/* ============================================================
+   섹션과 입력
+   ============================================================ */
+.section { margin: 32px 0; }
+.section > h2 {
+  font-size: 13px; font-weight: 600; letter-spacing: 0.06em;
+  color: var(--muted); margin: 0 0 14px;
+  padding-bottom: 8px; border-bottom: 1px solid var(--line);
+}
+
+.field { margin-bottom: 20px; padding-left: 12px; border-left: 3px solid transparent; }
+
+/* 이 화면의 유일한 강조 */
+.field[data-carried="true"] { border-left-color: var(--brass); }
+.field[data-carried="true"] .carried-mark { display: inline; }
+
+.carried-mark {
+  display: none;
+  color: var(--brass); font-size: 12px; font-weight: 600; margin-left: 8px;
+}
+
+.field > label, .field > .lab {
+  display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px;
+}
+.field .hint { color: var(--faint); font-size: 12px; font-weight: 400; margin-left: 6px; }
+.req { color: var(--danger); margin-left: 3px; }
+
+input[type="text"], input[type="password"], input[type="number"], textarea {
+  width: 100%; padding: 10px 12px;
+  background: var(--card); border: 1px solid var(--line-strong);
+  border-radius: var(--radius); color: var(--ink);
+  font: inherit;
+}
+textarea { resize: vertical; min-height: 96px; line-height: 1.7; }
+input:disabled, textarea:disabled { background: #f4f2ed; color: var(--muted); }
+
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choices button {
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  padding: 9px 16px; background: var(--card); font-size: 14px;
+}
+.choices button[aria-pressed="true"] {
+  background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 500;
+}
+.choices button:disabled { opacity: .5; }
+
+.keyword-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+@media (max-width: 700px) { .keyword-row { grid-template-columns: repeat(2, 1fr); } }
+
+.size-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.size-row input { width: 110px; }
+.size-row span { color: var(--muted); font-size: 14px; }
+
+/* ============================================================
+   작품 탭
+   ============================================================ */
+.worktabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 32px 0 24px; }
+.worktabs button {
+  padding: 11px 20px; font-size: 14px; color: var(--muted);
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.worktabs button[aria-selected="true"] {
+  color: var(--ink); font-weight: 600; border-bottom-color: var(--ink);
+}
+.worktabs .tick { color: var(--ok); margin-left: 6px; font-size: 12px; }
+.worktabs .optional { color: var(--faint); font-size: 11px; margin-left: 5px; }
+
+/* ============================================================
+   이미지
+   ============================================================ */
+.drop {
+  border: 1px dashed var(--line-strong); border-radius: var(--radius);
+  padding: 24px; text-align: center; background: var(--card);
+}
+.drop p { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+.preview { display: flex; gap: 16px; align-items: flex-start; }
+.preview img {
+  width: 220px; height: 165px; object-fit: cover;
+  border: 1px solid var(--line); border-radius: var(--radius); background: #f0eee9;
+}
+.preview .meta { font-size: 13px; color: var(--muted); }
+
+/* ============================================================
+   하단 고정 바
+   ============================================================ */
+.actionbar {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  background: var(--card); border-top: 1px solid var(--line);
+  padding: 12px 24px;
+}
+.actionbar .inner {
+  max-width: 880px; margin: 0 auto;
+  display: flex; align-items: center; gap: 16px;
+}
+.actionbar .state { flex: 1; font-size: 13px; color: var(--muted); }
+.actionbar .state.saving { color: var(--brass); }
+.actionbar .state.saved { color: var(--ok); }
+
+.primary {
+  background: var(--ink); color: var(--paper);
+  border-radius: var(--radius); padding: 11px 24px; font-weight: 600; font-size: 14px;
+}
+.primary:disabled { background: var(--line-strong); color: #fff; }
+.primary.danger { background: var(--card); color: var(--danger); border: 1px solid var(--danger); }
+
+/* ============================================================
+   확인 창
+   ============================================================ */
+.overlay {
+  position: fixed; inset: 0; z-index: 50; background: rgba(29,32,37,.4);
+  display: grid; place-items: center; padding: 24px;
+}
+.modal {
+  background: var(--card); border-radius: 12px; padding: 24px;
+  width: 100%; max-width: 460px; max-height: 80vh; overflow-y: auto;
+}
+.modal h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+.modal > p { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+.modal ul { margin: 0 0 18px; padding-left: 18px; font-size: 14px; }
+.modal li { margin-bottom: 4px; }
+.modal .note {
+  border-left: 3px solid var(--brass); background: var(--brass-bg);
+  padding: 10px 14px; font-size: 13px; margin: 0 0 18px;
+}
+.modal .row { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* ============================================================
+   로그인 · 안내
+   ============================================================ */
+.center { display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+.card {
+  width: 100%; max-width: 380px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 12px; padding: 28px;
+}
+.card h1 { font-size: 19px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.02em; }
+.card > p { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+.card label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.card input { margin-bottom: 16px; }
+.card .primary { width: 100%; padding: 13px; }
+.err { color: var(--danger); font-size: 13px; margin-bottom: 14px; }
+
+/* 노트북 전용 안내 */
+.desktop-only { display: none; }
+@media (max-width: 620px) {
+  .app-body { display: none; }
+  .desktop-only { display: grid; }
+}

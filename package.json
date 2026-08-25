@@ -1,0 +1,11 @@
+{
+  "name": "kaywon-review-2027",
+  "private": true,
+  "description": "계원예술대학교 공간연출과 졸업작품 심사 시스템",
+  "scripts": {
+    "install:all": "cd server && npm install && cd ../judge-app && npm install && cd ../student-app && npm install && cd ../admin-app && npm install",
+    "build:front": "cd judge-app && npm run build && cd ../student-app && npm run build && cd ../admin-app && npm run build",
+    "build": "npm run build:front && cd server && npm install && npm run build",
+    "start": "cd server && npm start"
+  }
+}
