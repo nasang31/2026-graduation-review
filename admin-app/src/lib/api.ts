@@ -107,6 +107,15 @@ export const deleteStudent = (studentNo: string, reason: string) =>
 
 export const unlockStudent = (studentNo: string, reason: string) =>
   call(`/admin/students/${studentNo}/unlock`, { method: 'POST', body: JSON.stringify({ reason }) });
+export const passwordStatus = () =>
+  call('/admin/students/password-status') as Promise<{
+    broken: { studentNo: string; name: string }[]; total: number;
+  }>;
+
+export const initPasswords = (all = false) =>
+  call('/admin/students/password-init', { method: 'POST', body: JSON.stringify({ all }) }) as
+    Promise<{ count: number }>;
+
 export const resetPassword = (studentNo: string) =>
   call(`/admin/students/${studentNo}/reset-password`, { method: 'POST' });
 
@@ -164,5 +173,17 @@ export const resetScore = (artworkId: number, judgeId: number, reason: string) =
 export const resetStatus = () => call('/admin/reset/status') as Promise<{ enabled: boolean }>;
 export const resetAll = (keepSubmissions: boolean) =>
   call('/admin/reset', { method: 'POST', body: JSON.stringify({ confirm: '초기화', keepSubmissions }) });
+
+export const getNominations = (round: number) =>
+  call(`/admin/nominations?round=${round}`) as Promise<{
+    round: number;
+    judges: { id: number; name: string }[];
+    perJudge: { name: string; count: number }[];
+    students: {
+      studentId: number; studentNo: string; name: string;
+      roundScore: number; finalScore: number; by: string[]; count: number;
+    }[];
+    none: number;
+  }>;
 
 export const GRADES = ['A+','A0','A-','B+','B0','B-','C+','C0','C-','D+','D0','F'];

@@ -1,7 +1,9 @@
 import {
-  Bundle, LocalScore, STORE_META, STORE_IMAGES, STORE_SCORES,
+  Bundle, LocalScore, LocalNomination,
+  STORE_META, STORE_IMAGES, STORE_SCORES, STORE_NOMS,
   get, put, del, saveBundle, dropOtherRounds, loadScores, pendingScores,
   markUploaded, scoreKey,
+  loadNominations, pendingNominations, markNomsUploaded, nomKey,
 } from './store';
 
 const API = (import.meta as any).env?.VITE_API_BASE ?? '/api';
@@ -85,6 +87,14 @@ async function reconcile(b: Bundle) {
       await del(STORE_SCORES, scoreKey(judge.id, b.round, local.artworkId));
     }
   }
+
+  // 우수작 후보도 서버 쪽을 기준으로 맞춘다. 이미 올린 것만 손댄다.
+  const nomsOnServer = new Set(b.myNominations ?? []);
+  for (const local of await loadNominations(judge.id, b.round)) {
+    if (local.uploaded && local.nominated !== nomsOnServer.has(local.studentId)) {
+      await del(STORE_NOMS, nomKey(judge.id, b.round, local.studentId));
+    }
+  }
 }
 
 export async function imageUrl(path: string | null): Promise<string | null> {
@@ -111,10 +121,12 @@ export async function sync(): Promise<{ sent: number; left: number; error?: stri
   // 지금 로그인한 심사위원 몫만 보낸다.
   // 다른 심사위원이 남긴 미전송 점수는 그 사람이 다시 로그인할 때 올라간다.
   const pending = await pendingScores(judge.id);
-  if (!pending.length) return { sent: 0, left: 0 };
+  const pendingNoms = await pendingNominations(judge.id);
+  if (!pending.length && !pendingNoms.length) return { sent: 0, left: 0 };
 
-  const round = pending[0].round;
+  const round = pending[0]?.round ?? pendingNoms[0].round;
   const batch = pending.filter((p) => p.round === round);
+  const nomBatch = pendingNoms.filter((n) => n.round === round);
   const startedAt = await get<string>(STORE_META, 'startedAt');
 
   try {
@@ -128,10 +140,19 @@ export async function sync(): Promise<{ sent: number; left: number; error?: stri
           isFinal: s.isFinal,
           savedAt: s.savedAt,
         })),
+        nominations: nomBatch.map((n: LocalNomination) => ({
+          studentId: n.studentId,
+          nominated: n.nominated,
+          savedAt: n.savedAt,
+        })),
       }),
     });
     await markUploaded(judge.id, round, r.accepted ?? []);
-    const left = (await pendingScores(judge.id)).length;
+    // 후보는 서버가 통째로 받았거나 아니거나다. 부분 실패가 없다.
+    if (typeof r.nominations === 'number') {
+      await markNomsUploaded(judge.id, round, nomBatch.map((n: LocalNomination) => n.studentId));
+    }
+    const left = (await pendingScores(judge.id)).length + (await pendingNominations(judge.id)).length;
     return { sent: (r.accepted ?? []).length, left };
   } catch (e: any) {
     // keepLocalData가 붙은 오류는 데이터를 버리라는 뜻이 아니다.
@@ -161,7 +182,7 @@ export async function logout() {
 
 /** 로그아웃해도 안전한지 확인한다. 미전송 점수가 있으면 알린다. */
 export async function unsentCount(): Promise<number> {
-  return (await pendingScores()).length;
+  return (await pendingScores()).length + (await pendingNominations()).length;
 }
 
 export async function isOnline(): Promise<boolean> {

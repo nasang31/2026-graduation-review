@@ -751,6 +751,132 @@ r.delete('/judges/:id', async (req, res) => {
   res.json({ ok: true, removed: j.name });
 });
 
+/**
+ * 비밀번호가 준비되지 않은 학생 찾기.
+ *
+ * 시드로 명단을 넣으면 비밀번호 자리에 자리표시자가 들어간다.
+ * 그 상태로는 학번을 정확히 입력해도 로그인이 안 된다.
+ * 학생은 자기가 잘못 친 줄 알고, 관리자는 왜 안 되는지 알 수 없다.
+ *
+ * 배포 문서의 한 단계로 두었더니 실제로 빠뜨렸다.
+ * 사람이 기억해야 하는 절차로 남겨두면 안 되는 종류의 일이다.
+ * 화면에서 확인하고 한 번에 처리할 수 있게 한다.
+ */
+r.get('/students/password-status', async (_req, res) => {
+  const rows = await query<{ studentNo: string; name: string }>(`
+    SELECT student_no AS "studentNo", name FROM student
+    WHERE pw_hash NOT LIKE '$2%' OR length(pw_hash) < 50
+    ORDER BY student_no
+  `);
+  res.json({ broken: rows, total: rows.length });
+});
+
+/** 준비되지 않은 학생의 비밀번호를 학번으로 한 번에 만든다. */
+r.post('/students/password-init', async (req, res) => {
+  const body = z.object({ all: z.boolean().optional() }).safeParse(req.body);
+  const all = body.success && body.data.all;
+
+  const targets = await query<{ id: number; student_no: string }>(
+    all
+      ? 'SELECT id, student_no FROM student ORDER BY student_no'
+      : `SELECT id, student_no FROM student
+         WHERE pw_hash NOT LIKE '$2%' OR length(pw_hash) < 50
+         ORDER BY student_no`
+  );
+
+  await tx(async (c) => {
+    for (const s of targets) {
+      await c.query('UPDATE student SET pw_hash = $1, pw_changed = FALSE WHERE id = $2',
+        [await hash(s.student_no), s.id]);
+    }
+    await log(c, 'init_passwords', all ? '전체' : '미설정분', `${targets.length}명`);
+  });
+
+  res.json({ ok: true, count: targets.length });
+});
+
+// ------------------------------------------------------------
+// 우수작 후보
+// ------------------------------------------------------------
+
+/**
+ * 우수작 협의 자료.
+ *
+ * 점수 순으로 정렬하지 않는다. **추천 수 순으로** 정렬한다.
+ * 우수작은 점수로 정해지지 않고 협의로 정해지며 3등이 뽑히기도 한다.
+ * 점수 순으로 늘어놓으면 그 화면 자체가 '1등이 우수작'이라고 말하게 된다.
+ *
+ * 점수는 함께 보여주되 판단의 재료 중 하나로 둔다.
+ * 누가 누구를 올렸는지 이름까지 보여준다. 협의는 그 이야기부터 시작한다.
+ */
+r.get('/nominations', async (req, res) => {
+  const round = Number(req.query.round) || await currentRound();
+
+  const judges = await query(`
+    SELECT j.id, j.name FROM judge j
+    JOIN judge_round jr ON jr.judge_id = j.id AND jr.round = $1
+    ORDER BY j.name
+  `, [round]);
+
+  const rows = await query(`
+    SELECT st.id                AS "studentId",
+           st.student_no        AS "studentNo",
+           st.name,
+           COALESCE(vr.round_score, 0)                       AS "roundScore",
+           COALESCE(vf.final_score, 0)                       AS "finalScore",
+           COALESCE(array_agg(j.name ORDER BY j.name)
+                    FILTER (WHERE n.nominated), '{}')        AS "by",
+           count(*) FILTER (WHERE n.nominated)::int          AS "count"
+    FROM student st
+    LEFT JOIN nomination n ON n.student_id = st.id AND n.round = $1
+    LEFT JOIN judge j      ON j.id = n.judge_id
+    LEFT JOIN v_student_round vr ON vr.student_id = st.id AND vr.round = $1
+    LEFT JOIN v_final_score  vf ON vf.student_no = st.student_no
+    GROUP BY st.id, st.student_no, st.name, vr.round_score, vf.final_score
+    ORDER BY count(*) FILTER (WHERE n.nominated) DESC,
+             COALESCE(vr.round_score, 0) DESC,
+             st.student_no
+  `, [round]);
+
+  // 심사위원별로 몇 명을 올렸는지. 5~7명이 관례다.
+  const perJudge = await query(`
+    SELECT j.name, count(*) FILTER (WHERE n.nominated)::int AS "count"
+    FROM judge j
+    JOIN judge_round jr ON jr.judge_id = j.id AND jr.round = $1
+    LEFT JOIN nomination n ON n.judge_id = j.id AND n.round = $1
+    GROUP BY j.id, j.name ORDER BY j.name
+  `, [round]);
+
+  res.json({
+    round,
+    judges,
+    perJudge,
+    students: rows.filter((r0: any) => r0.count > 0),
+    none: rows.filter((r0: any) => r0.count === 0).length,
+  });
+});
+
+r.get('/export/nominations', async (req, res) => {
+  const round = Number(req.query.round) || await currentRound();
+  const rows = await query(`
+    SELECT st.student_no, st.name,
+           count(*) FILTER (WHERE n.nominated)::int AS cnt,
+           string_agg(j.name, ', ' ORDER BY j.name) FILTER (WHERE n.nominated) AS by,
+           COALESCE(vr.round_score, 0) AS score
+    FROM student st
+    LEFT JOIN nomination n ON n.student_id = st.id AND n.round = $1
+    LEFT JOIN judge j ON j.id = n.judge_id
+    LEFT JOIN v_student_round vr ON vr.student_id = st.id AND vr.round = $1
+    GROUP BY st.id, st.student_no, st.name, vr.round_score
+    HAVING count(*) FILTER (WHERE n.nominated) > 0
+    ORDER BY cnt DESC, score DESC, st.student_no
+  `, [round]);
+  sendCsv(res, `우수작_후보_${round}차.csv`, [
+    ['학번', '이름', '추천 수', '추천한 심사위원', `${round}차 점수`],
+    ...rows.map((x: any) => [x.student_no, x.name, x.cnt, x.by, x.score]),
+  ]);
+});
+
 r.get('/score-history', async (_req, res) => {
   const rows = await query(`
     SELECT h.id, h.old_grade AS "oldGrade", h.new_grade AS "newGrade",

@@ -4,11 +4,12 @@ import { Bundle, LocalScore, scoreKey } from '../lib/store';
 type Filter = 'all' | 'todo' | 'done';
 
 export default function JudgeList({
-  bundle, judgeId, judgeName, scores, pendingCount, online, onOpen, onSync, onLogout,
+  bundle, judgeId, judgeName, scores, noms, pendingCount, online, onOpen, onSync, onLogout,
 }: {
   bundle: Bundle;
   judgeId: number;
   judgeName: string;
+  noms: Set<number>;
   scores: Map<string, LocalScore>;
   pendingCount: number;
   online: boolean;
@@ -111,6 +112,7 @@ export default function JudgeList({
               <span className="no">{r.index + 1}</span>
               <span className="name">
                 <b>{r.student.name}</b>
+                {noms.has(r.student.studentId) && <span className="nom-dot" title="우수작 후보">우수작</span>}
                 <em>{r.student.sourceTitle ?? '원작 미기재'}</em>
                 {prev && <span className="prev">{prev}</span>}
               </span>

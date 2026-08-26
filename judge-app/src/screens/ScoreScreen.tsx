@@ -8,6 +8,9 @@ type Props = {
   judgeId: number;
   index: number;
   scores: Map<string, LocalScore>;
+  nominated: boolean;
+  nominateCount: number;
+  onNominate: (studentId: number, on: boolean) => void;
   onScored: () => void;
   onMove: (index: number) => void;
   onList: () => void;
@@ -16,7 +19,7 @@ type Props = {
 const mm = (n: number | null) => (n == null ? null : n.toLocaleString());
 
 export default function ScoreScreen({
-  bundle, judgeId, index, scores, onScored, onMove, onList,
+  bundle, judgeId, index, scores, nominated, nominateCount, onNominate, onScored, onMove, onList,
 }: Props) {
   const student: Student = bundle.students[index];
 
@@ -57,7 +60,8 @@ export default function ScoreScreen({
    * 잠금은 '값이 달라졌는가'가 아니라 '수정을 시작했는가'로 판단한다.
    */
   const [editing, setEditing] = useState(false);
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);   // 크게 볼 때
+  const [shot, setShot] = useState<string | null>(null);     // 본문에 바로 거는 사진
   const [hint, setHint] = useState(false);
   const [leaveTo, setLeaveTo] = useState<null | (() => void)>(null);
 
@@ -70,10 +74,29 @@ export default function ScoreScreen({
   /** 확정하지 않고 떠나면 잃는 것이 있는가 */
   const unsaved = pick !== null && pick !== saved?.grade;
 
-  async function openPhoto() {
-    const url = await imageUrl(artwork?.imagePath ?? null);
-    if (url) setPhoto(url);
-  }
+  /**
+   * 사진을 본문에 바로 건다.
+   *
+   * 버튼을 눌러 열게 하지 않는다. 어차피 스크롤로 훑어보는 화면이고
+   * 실물 앞에서 한 손으로 드는 상황에서는 탭 한 번도 부담이다.
+   * 기기에 저장된 blob을 주소로 바꿔 쓰므로 인터넷이 없어도 뜬다.
+   *
+   * 만든 주소는 화면을 떠날 때 반드시 되돌려준다.
+   * 90장을 훑는 동안 쌓이면 메모리가 늘어나고 오래 쓸수록 느려진다.
+   */
+  useEffect(() => {
+    let url: string | null = null;
+    let alive = true;
+    (async () => {
+      url = await imageUrl(artwork?.imagePath ?? null);
+      if (alive) setShot(url); else if (url) URL.revokeObjectURL(url);
+    })();
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+      setShot(null);
+    };
+  }, [artwork?.imagePath]);
 
   async function confirm() {
     if (!pick || !artwork) return;
@@ -116,6 +139,26 @@ export default function ScoreScreen({
             </div>
           </div>
           <div className="counter">{index + 1} / {bundle.students.length}</div>
+        </div>
+
+        {/*
+          우수작 후보.
+
+          채점하는 중에, 그 학생을 보면서 누른다.
+          점수와 별개다. 우수작은 협의로 정해지고 3등이 뽑히기도 한다.
+          그래서 이 표시는 집계에 어떤 영향도 주지 않는다.
+          '논의 대상'이라고 적어 두는 것뿐이다.
+        */}
+        <div className="top-row">
+          <button
+            className="nominate"
+            type="button"
+            aria-pressed={nominated}
+            onClick={() => onNominate(student.studentId, !nominated)}
+          >
+            {nominated ? '우수작 후보 ✓' : '우수작 후보'}
+          </button>
+          <span className="nominate-count">{nominateCount}명 선정</span>
         </div>
 
         <div className="top-row">
@@ -193,9 +236,19 @@ export default function ScoreScreen({
               </div>
             </div>
 
-            <button className="photo-btn" onClick={openPhoto} disabled={!artwork.imagePath}>
-              {artwork.imagePath ? '사진 보기' : '사진 없음'}
-            </button>
+            <div className="field">
+              <div className="field-label">대표 이미지</div>
+              {!artwork.imagePath ? (
+                <p style={{ color: 'var(--muted)' }}>제출된 사진이 없습니다.</p>
+              ) : shot ? (
+                // 누르면 화면 가득 채워 본다. 세부를 볼 때 쓴다.
+                <button className="shot" onClick={() => setPhoto(shot)}>
+                  <img src={shot} alt={`${artwork.title ?? ''} 대표 이미지`} />
+                </button>
+              ) : (
+                <div className="shot-loading">사진을 불러오는 중</div>
+              )}
+            </div>
 
             {prev && <p className="prev" style={{ marginTop: 14, color: 'var(--muted)', fontSize: '.82em' }}>
               내가 준 등급 — {prev}

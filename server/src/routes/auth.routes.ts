@@ -18,6 +18,22 @@ r.post('/login/student', async (req, res) => {
     'SELECT id, name, pw_hash, pw_changed FROM student WHERE student_no = $1',
     [body.data.studentNo]
   );
+
+  /**
+   * 비밀번호가 아예 준비되지 않은 경우를 따로 알린다.
+   *
+   * 명단을 데이터베이스에 직접 넣으면 비밀번호 자리에 자리표시자가 남는다.
+   * 그 상태에서 '학번 또는 비밀번호가 올바르지 않습니다'라고 하면
+   * 학생은 자기가 잘못 친 줄 알고 몇 번이고 다시 시도한다.
+   * 학생 잘못이 아니라는 것과 누구에게 말해야 하는지를 알려준다.
+   */
+  if (s && !/^\$2[aby]?\$/.test(s.pw_hash)) {
+    return res.status(409).json({
+      error: '계정이 아직 준비되지 않았습니다. 학과 사무실에 문의해 주세요.',
+      code: 'PASSWORD_NOT_SET',
+    });
+  }
+
   if (!s || !(await verify(body.data.password, s.pw_hash))) {
     return res.status(401).json({ error: '학번 또는 비밀번호가 올바르지 않습니다.' });
   }

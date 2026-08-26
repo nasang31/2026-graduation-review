@@ -18,13 +18,19 @@ export function Students({ onError }: { onError: (m: string) => void }) {
   const [form, setForm] = useState({ studentNo: '', name: '' });
   const [remove, setRemove] = useState<{ row: api.StudentRow; impact: any } | null>(null);
   const [photo, setPhoto] = useState<{ url: string; label: string } | null>(null);
+  const [broken, setBroken] = useState<{ studentNo: string; name: string }[]>([]);
 
   const load = useCallback(async (r: number) => {
     try { const d = await api.getSubmissions(r); setRows(d.students); setRound(r); }
     catch (e: any) { onError(e.message); }
   }, [onError]);
 
-  useEffect(() => { api.getState().then((s) => load(s.currentRound)); }, [load]);
+  const checkPasswords = useCallback(async () => {
+    try { setBroken((await api.passwordStatus()).broken); } catch { /* 조용히 넘어간다 */ }
+  }, []);
+
+  useEffect(() => { api.getState().then((s) => load(s.currentRound)); checkPasswords(); },
+            [load, checkPasswords]);
 
   const shown = rows.filter((r) =>
     filter === 'all' ? true : filter === 'no' ? !r.isSubmitted : r.presentCount < 3);
@@ -35,6 +41,29 @@ export function Students({ onError }: { onError: (m: string) => void }) {
       <p className="sub">
         작품 수는 작품명과 대표 이미지가 모두 있는 것만 셉니다. 둘 중 하나가 없으면 미제출로 보고 0점으로 집계됩니다.
       </p>
+
+      {broken.length > 0 && (
+        <div className="note" data-tone="bad">
+          <b>{broken.length}명의 비밀번호가 준비되지 않았습니다.</b>{' '}
+          이 학생들은 학번을 정확히 입력해도 로그인할 수 없습니다.
+          명단을 데이터베이스에 직접 넣으면 비밀번호가 함께 만들어지지 않기 때문입니다.
+          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted)' }}>
+            {broken.slice(0, 8).map((b) => `${b.name}(${b.studentNo})`).join(', ')}
+            {broken.length > 8 && ` 외 ${broken.length - 8}명`}
+          </div>
+          <div style={{ marginTop: 10 }}>
+            <button className="mini hot" onClick={async () => {
+              try {
+                const r = await api.initPasswords(false);
+                await checkPasswords(); await load(round);
+                onError(`${r.count}명의 비밀번호를 학번으로 만들었습니다.`);
+              } catch (e: any) { onError(e.message); }
+            }}>
+              지금 만들기 · 초기 비밀번호는 학번
+            </button>
+          </div>
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16 }}>
         <div className="roundpick">

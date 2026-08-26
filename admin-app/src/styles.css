@@ -120,6 +120,13 @@ td.wide { white-space: normal; min-width: 160px; }
 .pill.ok { background: var(--ok-bg); color: var(--ok); }
 .pill.no { background: var(--danger-bg); color: var(--danger); }
 .pill.wait { background: #f1efe9; color: var(--muted); }
+.nom-count {
+  display: inline-grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--ok-bg); color: var(--ok);
+  font-weight: 650; font-variant-numeric: tabular-nums;
+}
+
 .pill.brass { background: var(--brass-bg); color: var(--brass); }
 
 /* 점수 셀 */

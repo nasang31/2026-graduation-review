@@ -9,12 +9,13 @@
  */
 
 const DB_NAME = 'kaywon-review';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export const STORE_META = 'meta';       // 토큰·설정·상태
 export const STORE_BUNDLE = 'bundle';   // 회차 자료
 export const STORE_SCORES = 'scores';   // 채점 결과. 지우지 않는 곳
 export const STORE_IMAGES = 'images';   // 이미지 blob
+export const STORE_NOMS = 'nominations'; // 우수작 후보. 점수와 같은 규칙으로 다룬다
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -24,7 +25,7 @@ function open(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const s of [STORE_META, STORE_BUNDLE, STORE_SCORES, STORE_IMAGES]) {
+      for (const s of [STORE_META, STORE_BUNDLE, STORE_SCORES, STORE_IMAGES, STORE_NOMS]) {
         if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
       }
     };
@@ -89,6 +90,7 @@ export type Bundle = {
   totalSlots: number;
   students: Student[];
   myScores: { artworkId: number; grade: string; isFinal: boolean; savedAt: string }[];
+  myNominations: number[];
   previousGrades: { round: number; studentId: number; seq: number; grade: string }[];
 };
 
@@ -158,5 +160,49 @@ export async function markUploaded(judgeId: number, round: number, artworkIds: n
     const k = scoreKey(judgeId, round, id);
     const s = await get<LocalScore>(STORE_SCORES, k);
     if (s) await put(STORE_SCORES, k, { ...s, uploaded: true });
+  }
+}
+
+// ---------------------------------------------------------------
+// 우수작 후보
+// ---------------------------------------------------------------
+
+/**
+ * 후보 한 건.
+ *
+ * 껐을 때도 행을 남긴다. 지우면 '취소했다'와 '아직 안 보냈다'를 구별할 수 없어
+ * 오프라인에서 켰다 껐다 한 순서를 서버에서 맞출 수 없게 된다.
+ */
+export type LocalNomination = {
+  judgeId: number;
+  studentId: number;
+  round: number;
+  nominated: boolean;
+  savedAt: string;
+  uploaded: boolean;
+};
+
+export const nomKey = (judgeId: number, round: number, studentId: number) =>
+  `${judgeId}:${round}:${studentId}`;
+
+export async function saveNomination(n: LocalNomination) {
+  await put(STORE_NOMS, nomKey(n.judgeId, n.round, n.studentId), n);
+}
+
+export async function loadNominations(judgeId: number, round: number): Promise<LocalNomination[]> {
+  const rows = await all<LocalNomination>(STORE_NOMS);
+  return rows.filter((r) => r.judgeId === judgeId && r.round === round);
+}
+
+export async function pendingNominations(judgeId?: number): Promise<LocalNomination[]> {
+  const rows = await all<LocalNomination>(STORE_NOMS);
+  return rows.filter((r) => !r.uploaded && (judgeId == null || r.judgeId === judgeId));
+}
+
+export async function markNomsUploaded(judgeId: number, round: number, studentIds: number[]) {
+  for (const id of studentIds) {
+    const k = nomKey(judgeId, round, id);
+    const n = await get<LocalNomination>(STORE_NOMS, k);
+    if (n) await put(STORE_NOMS, k, { ...n, uploaded: true });
   }
 }

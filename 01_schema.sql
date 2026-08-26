@@ -238,6 +238,34 @@ END $$ LANGUAGE plpgsql;
 CREATE TRIGGER score_points BEFORE INSERT OR UPDATE OF grade ON score
     FOR EACH ROW EXECUTE FUNCTION trg_score_points();
 
+-- ------------------------------------------------------------
+-- 우수작 후보
+-- ------------------------------------------------------------
+-- 점수와 별개다.
+--
+-- 우수작은 점수 순으로 정해지지 않는다. 심사위원들이 협의로 결정하며
+-- 3등이 뽑히기도 한다. 그래서 집계에 어떤 영향도 주지 않는다.
+-- 심사위원이 현장에서 '이 학생은 논의 대상'이라고 표시해 두는 기록일 뿐이다.
+--
+-- 학생 단위다. 작품 하나가 아니라 그 학생을 후보로 올린다.
+-- 순위는 매기지 않는다. 체크만 한다.
+--
+-- 취소를 삭제가 아니라 nominated = FALSE 로 남기는 이유는
+-- 오프라인에서 켰다 껐다 한 것을 나중에 순서대로 맞추기 위해서다.
+-- 행이 사라지면 '취소했다'와 '아직 안 보냈다'를 구별할 수 없다.
+CREATE TABLE nomination (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    round       SMALLINT NOT NULL REFERENCES round_state(round),
+    judge_id    BIGINT   NOT NULL REFERENCES judge(id)   ON DELETE CASCADE,
+    student_id  BIGINT   NOT NULL REFERENCES student(id) ON DELETE CASCADE,
+    nominated   BOOLEAN  NOT NULL DEFAULT TRUE,
+    saved_at    TIMESTAMPTZ NOT NULL,      -- 기기에서 누른 시각
+    synced_at   TIMESTAMPTZ,
+    UNIQUE (round, judge_id, student_id)
+);
+
+CREATE INDEX idx_nomination_round ON nomination (round) WHERE nominated;
+
 -- 덮어쓰지 않는다. 수정하면 이력이 한 줄 쌓인다 (v5 §8-5).
 --
 -- score_id에 CASCADE를 걸지 않는다. 관리자가 점수를 리셋하면 score 행이 사라지는데

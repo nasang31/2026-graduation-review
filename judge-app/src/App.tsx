@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Bundle, LocalScore, STORE_META,
   get, put, loadBundle, loadScores, pendingScores, scoreKey,
+  loadNominations, saveNomination, pendingNominations,
 } from './lib/store';
 import { fetchBundle, getJudge, getToken, login, logout, startJudging, sync, isOnline, unsentCount } from './lib/api';
 import JudgeList from './screens/JudgeList';
@@ -15,6 +16,7 @@ export default function App() {
   const [scores, setScores] = useState<Map<string, LocalScore>>(new Map());
   const [index, setIndex] = useState(0);
   const [pending, setPending] = useState(0);
+  const [noms, setNoms] = useState<Set<number>>(new Set());
   const [online, setOnline] = useState(navigator.onLine);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,8 +27,22 @@ export default function App() {
   const refreshScores = useCallback(async (jid: number, round: number) => {
     const rows = await loadScores(jid, round);
     setScores(new Map(rows.map((r) => [scoreKey(r.judgeId, r.round, r.artworkId), r])));
-    setPending((await pendingScores(jid)).length);
+    const n = await loadNominations(jid, round);
+    setNoms(new Set(n.filter((x) => x.nominated).map((x) => x.studentId)));
+    setPending((await pendingScores(jid)).length + (await pendingNominations(jid)).length);
   }, []);
+
+  /** 우수작 후보를 켜고 끈다. 점수와 같은 방식으로 기기에 먼저 쌓인다. */
+  async function toggleNominate(studentId: number, on: boolean) {
+    if (!judgeId || !bundle) return;
+    await saveNomination({
+      judgeId, studentId, round: bundle.round,
+      nominated: on,
+      savedAt: new Date().toISOString(),
+      uploaded: false,
+    });
+    await refreshScores(judgeId, bundle.round);
+  }
 
   /**
    * 부팅.
@@ -203,6 +219,9 @@ export default function App() {
         index={index}
         scores={scores}
         judgeId={judgeId!}
+        nominated={noms.has(bundle.students[index].studentId)}
+        nominateCount={noms.size}
+        onNominate={toggleNominate}
         onScored={() => refreshScores(judgeId!, bundle.round)}
         onMove={setIndex}
         onList={() => setView('list')}
@@ -216,6 +235,7 @@ export default function App() {
       judgeId={judgeId!}
       judgeName={judgeName}
       scores={scores}
+      noms={noms}
       pendingCount={pending}
       online={online}
       onSync={manualSync}

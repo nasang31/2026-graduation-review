@@ -64,6 +64,12 @@ r.get('/bundle', async (req, res) => {
     ORDER BY sc.round, s.student_id, a.seq
   `, [judgeId, round]);
 
+  // 내가 올린 우수작 후보. 다른 심사위원 것은 주지 않는다.
+  const myNominations = await query<{ studentId: number }>(`
+    SELECT student_id AS "studentId" FROM nomination
+    WHERE judge_id = $1 AND round = $2 AND nominated
+  `, [judgeId, round]);
+
   const session = await one<{ started_at: Date | null }>(
     'SELECT started_at FROM judge_session WHERE judge_id = $1 AND round = $2',
     [judgeId, round]
@@ -89,6 +95,7 @@ r.get('/bundle', async (req, res) => {
     totalSlots: students.length * 3,
     students,
     myScores,
+    myNominations: myNominations.map((n) => n.studentId),
     previousGrades,
   });
 });
@@ -122,6 +129,12 @@ const SyncBody = z.object({
     isFinal: z.boolean(),
     savedAt: z.string().datetime(),
   })).max(500),
+  /** 우수작 후보. 점수와 같은 통로로 보낸다. 오프라인에서 표시한 것이 그대로 올라온다. */
+  nominations: z.array(z.object({
+    studentId: z.number().int(),
+    nominated: z.boolean(),
+    savedAt: z.string().datetime(),
+  })).max(200).optional(),
 });
 
 /**
@@ -172,6 +185,7 @@ r.post('/sync', async (req, res) => {
 
     const accepted: number[] = [];
     const rejected: { artworkId: number; reason: string }[] = [];
+    let noms = 0;
 
     for (const s of parsed.data.scores) {
       try {
@@ -192,7 +206,21 @@ r.post('/sync', async (req, res) => {
         rejected.push({ artworkId: s.artworkId, reason: e.message ?? '저장 실패' });
       }
     }
-    return { accepted, rejected };
+    // 후보도 점수와 같은 규칙을 따른다. 늦게 도착해도 받고, 기기의 저장 시각으로 판정한다.
+    for (const n of parsed.data.nominations ?? []) {
+      await c.query(`
+        INSERT INTO nomination (round, judge_id, student_id, nominated, saved_at, synced_at)
+        VALUES ($1, $2, $3, $4, $5, now())
+        ON CONFLICT (round, judge_id, student_id) DO UPDATE
+          SET nominated = EXCLUDED.nominated,
+              saved_at  = EXCLUDED.saved_at,
+              synced_at = now()
+          WHERE EXCLUDED.saved_at > nomination.saved_at
+      `, [round, judgeId, n.studentId, n.nominated, n.savedAt]);
+      noms++;
+    }
+
+    return { accepted, rejected, nominations: noms };
   });
 
   res.json({ ...result, serverTime: new Date().toISOString() });

@@ -235,15 +235,26 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brass); out
 .spec { display: flex; gap: 20px; flex-wrap: wrap; color: var(--muted); font-size: 1em; }
 .spec b { font-weight: 500; color: var(--paper); font-variant-numeric: tabular-nums; }
 
-.photo-btn {
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 14px;
-  background: var(--panel);
-  min-height: 52px;
+/*
+  사진.
+
+  버튼 뒤에 숨기지 않고 본문에 바로 건다.
+  스크롤로 훑는 화면이라 사진도 글과 같은 흐름 안에 있는 편이 자연스럽다.
+  누르면 화면 가득 채워 세부를 본다.
+*/
+.shot {
+  display: block; width: 100%; padding: 0;
+  border: 1px solid var(--line); border-radius: 10px;
+  overflow: hidden; background: #000;
+  touch-action: manipulation;
 }
-.photo-btn:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+.shot img { display: block; width: 100%; height: auto; }
+
+.shot-loading {
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 40px; text-align: center;
+  color: var(--muted); background: var(--panel);
+}
 
 .viewer {
   position: fixed; inset: 0; z-index: 50;
@@ -370,6 +381,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brass); out
 .row .marks i[data-state="none"] { color: var(--muted); border-style: dashed; }
 .row .marks i[data-state="absent"] { color: var(--muted); opacity: .45; }
 .row .marks i[data-state="done"] { color: var(--paper); border-color: var(--muted); }
+.nom-dot {
+  display: inline-block; margin-left: 6px;
+  font-size: 0.7em; font-weight: 650; color: var(--ok);
+  border: 1px solid var(--ok); border-radius: 3px; padding: 0 5px;
+  vertical-align: middle;
+}
+
 .row .prev { color: var(--muted); font-size: 0.72em; margin-top: 2px; }
 
 /* ============================================================
