@@ -133,7 +133,9 @@ export function Students({ onError }: { onError: (m: string) => void }) {
             </div>
           )}
           <label className="lab">사유 <span style={{ color: 'var(--danger)' }}>필수</span></label>
-          <textarea value={reason} onChange={(e) => setReason(e.target.value)}
+          <textarea value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    onCompositionEnd={(e) => setReason(e.currentTarget.value)}
                     placeholder="예: 2026-2학기 자퇴" />
           <div className="row">
             <button className="mini" onClick={() => setRemove(null)}>취소</button>
@@ -152,7 +154,9 @@ export function Students({ onError }: { onError: (m: string) => void }) {
         <Modal onClose={() => setUnlock(null)}>
           <h3>{unlock.name} 학생의 제출을 다시 엽니다</h3>
           <p>마감 후에도 이 학생만 수정할 수 있게 됩니다. 사유가 기록에 남습니다.</p>
-          <textarea value={reason} onChange={(e) => setReason(e.target.value)}
+          <textarea value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    onCompositionEnd={(e) => setReason(e.currentTarget.value)}
                     placeholder="예: 이미지 파일이 손상되어 재업로드 요청" />
           <div className="row">
             <button className="mini" onClick={() => setUnlock(null)}>취소</button>

@@ -32,6 +32,9 @@ export default function Operations({ onError }: { onError: (m: string) => void }
   useEffect(() => { load().catch((e) => onError(e.message)); }, [load, onError]);
   useEffect(() => { api.resetStatus().then((r) => setCanReset(r.enabled)).catch(() => {}); }, []);
 
+  // 앞뒤 공백을 무시한다. 복사해 붙여넣으면 공백이 딸려오는 일이 흔하다.
+  const confirmOk = confirmWord.trim() === '초기화';
+
   const rs = state?.rounds.find((r) => r.round === view);
   const isCurrent = state?.currentRound === view;
 
@@ -228,12 +231,25 @@ export default function Operations({ onError }: { onError: (m: string) => void }
                    style={{ marginRight: 6 }} />
             학생 제출물은 남기고 점수만 지우기
           </label>
-          <label className="lab">확인을 위해 <b>초기화</b>를 입력하세요</label>
+          <label className="lab">
+            확인을 위해 <b>초기화</b>를 입력하세요
+            {confirmOk && <span style={{ color: 'var(--ok)', marginLeft: 8 }}>확인됨</span>}
+          </label>
+          {/*
+            한글은 조합 방식으로 입력된다. '초기화'를 치면 마지막 글자가
+            아직 조합 중이라 onChange가 늦게 오거나 오지 않을 때가 있다.
+            화면에는 다 쳐진 것처럼 보이는데 값은 '초기'까지만 들어와
+            버튼이 끝내 열리지 않는다.
+            조합이 끝나는 시점(onCompositionEnd)에 값을 한 번 더 맞춘다.
+          */}
           <input type="text" style={{ width: '100%' }} value={confirmWord}
-                 onChange={(e) => setConfirmWord(e.target.value)} />
+                 autoComplete="off"
+                 onChange={(e) => setConfirmWord(e.target.value)}
+                 onCompositionEnd={(e) => setConfirmWord(e.currentTarget.value)}
+                 onBlur={(e) => setConfirmWord(e.currentTarget.value)} />
           <div className="row">
             <button className="mini" onClick={() => setAsk(null)}>취소</button>
-            <button className="mini warn" disabled={confirmWord !== '초기화'}
+            <button className="mini warn" disabled={!confirmOk}
                     onClick={() => run(() => api.resetAll(keepSubs), () => setAsk(null))}>
               초기화
             </button>
@@ -284,7 +300,9 @@ export default function Operations({ onError }: { onError: (m: string) => void }
             미수신분은 종이 심사지를 근거로 점수 탭에서 대신 기입하세요.
           </div>
           <label className="lab">강제 마감 사유</label>
-          <textarea value={reason} onChange={(e) => setReason(e.target.value)}
+          <textarea value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    onCompositionEnd={(e) => setReason(e.currentTarget.value)}
                     placeholder="예: 심사위원 B 태블릿 파손. 종이 심사지로 대체 기입 예정" />
           <div className="row">
             <button className="mini" onClick={() => setAsk(null)}>돌아가기</button>
@@ -301,7 +319,9 @@ export default function Operations({ onError }: { onError: (m: string) => void }
         <Modal onClose={() => setAsk(null)}>
           <h3>{view}차 마감을 해제합니다</h3>
           <p>해제 사유를 남겨야 합니다. 기록에 남습니다.</p>
-          <textarea value={reason} onChange={(e) => setReason(e.target.value)}
+          <textarea value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    onCompositionEnd={(e) => setReason(e.currentTarget.value)}
                     placeholder="예: 심사위원 A의 점수가 뒤늦게 도착함" />
           <div className="row">
             <button className="mini" onClick={() => setAsk(null)}>취소</button>

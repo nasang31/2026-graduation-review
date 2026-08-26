@@ -169,7 +169,9 @@ export default function Scores({ onError }: { onError: (m: string) => void }) {
           </div>
 
           <label className="lab">사유 <span style={{ color: 'var(--danger)' }}>필수</span></label>
-          <textarea value={reason} onChange={(e) => setReason(e.target.value)}
+          <textarea value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    onCompositionEnd={(e) => setReason(e.currentTarget.value)}
                     placeholder="예: 심사위원 태블릿 파손. 종이 심사지 기준으로 옮김" />
 
           {edit.current && (
