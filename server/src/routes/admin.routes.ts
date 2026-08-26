@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, one, tx, currentRound, roundState } from '../db';
 import { auth, hash } from '../auth';
+import { publicUrl } from '../storage';
 
 const r = Router();
 r.use(auth('admin'));
@@ -186,12 +187,21 @@ r.get('/submissions', async (req, res) => {
     SELECT st.student_no AS "studentNo", st.name, st.pw_changed AS "pwChanged",
            s.is_submitted AS "isSubmitted", s.submitted_at AS "submittedAt",
            s.unlocked_at AS "unlockedAt",
-           count(a.id) FILTER (WHERE a.is_present)::int AS "presentCount"
+           count(a.id) FILTER (WHERE a.is_present)::int AS "presentCount",
+           COALESCE(
+             json_agg(json_build_object('seq', a.seq, 'title', a.title, 'imagePath', a.image_path)
+                      ORDER BY a.seq) FILTER (WHERE a.is_present), '[]'
+           ) AS works
     FROM student st
     LEFT JOIN submission s ON s.student_id = st.id AND s.round = $1
     LEFT JOIN artwork a ON a.submission_id = s.id
-    GROUP BY st.id, s.id ORDER BY st.student_no
+    GROUP BY st.id, s.id ORDER BY s.display_order NULLS LAST, st.student_no
   `, [round]);
+
+  // 저장된 이미지를 그대로 보여준다. 새로 만들거나 쌓이는 것은 없다.
+  for (const r0 of rows as any[]) {
+    for (const w of r0.works) w.imagePath = publicUrl(w.imagePath);
+  }
   res.json({ round, students: rows });
 });
 
@@ -301,7 +311,7 @@ r.get('/scores', async (req, res) => {
     JOIN submission sub ON sub.student_id = st.id AND sub.round = $1
     LEFT JOIN artwork a ON a.submission_id = sub.id
     LEFT JOIN score sc ON sc.artwork_id = a.id AND sc.is_final
-    ORDER BY st.student_no, a.seq
+    ORDER BY sub.display_order NULLS LAST, st.student_no, a.seq
   `, [round]);
 
   // 평면 결과를 학생 단위로 접는다. 프런트에서 매번 접는 것보다 여기가 낫다.
@@ -463,6 +473,282 @@ r.delete('/students/:studentNo', async (req, res) => {
   });
 
   res.json({ ok: true, removed: s.name });
+});
+
+// ------------------------------------------------------------
+// 내보내기 (v5 §8-6)
+// ------------------------------------------------------------
+
+/**
+ * CSV 한 줄 만들기.
+ *
+ * 엑셀은 BOM 없는 UTF-8을 한글로 못 읽는다. 파일이 깨져 보인다.
+ * 그래서 응답 앞에 BOM을 붙인다. 쉼표·따옴표·줄바꿈이 든 값은 감싼다.
+ */
+const csvCell = (v: unknown) => {
+  // 시각은 엑셀이 날짜로 알아보는 형식으로 바꾼다.
+  // 기본 문자열은 'Wed Aug 26 2026 ...' 형태라 정렬도 계산도 되지 않는다.
+  if (v instanceof Date) {
+    const p = (n: number) => String(n).padStart(2, '0');
+    const d = new Date(v.getTime() + 9 * 3600 * 1000); // 한국 시각
+    v = `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ` +
+        `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+  }
+  const s = v == null ? '' : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const csvBody = (rows: unknown[][]) =>
+  '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+
+function sendCsv(res: any, filename: string, rows: unknown[][]) {
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition',
+    `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  res.send(csvBody(rows));
+}
+
+/** ① 전체 백업 — 회차·심사위원별 원점수. 이의 제기에 대응할 근거가 된다. */
+r.get('/export/full', async (_req, res) => {
+  const rows = await query(`
+    SELECT st.student_no, st.name, sc.round, a.seq, a.title,
+           j.name AS judge, sc.grade, sc.points, sc.entry_type, sc.reason,
+           sc.saved_at, sc.synced_at
+    FROM score sc
+    JOIN artwork a    ON a.id = sc.artwork_id
+    JOIN submission s ON s.id = a.submission_id
+    JOIN student st   ON st.id = s.student_id
+    JOIN judge j      ON j.id = sc.judge_id
+    ORDER BY sc.round, st.student_no, a.seq, j.name
+  `);
+  sendCsv(res, `졸업심사_전체백업_${new Date().toISOString().slice(0, 10)}.csv`, [
+    ['학번', '이름', '회차', '작품', '작품명', '심사위원', '등급', '점수', '입력유형', '사유', '확정시각', '수신시각'],
+    ...rows.map((x: any) => [
+      x.student_no, x.name, x.round, x.seq, x.title, x.judge, x.grade, x.points,
+      x.entry_type === 'judge' ? '심사위원' : x.entry_type === 'paper' ? '종이심사지' : '관리자',
+      x.reason, x.saved_at, x.synced_at,
+    ]),
+  ]);
+});
+
+/** ② 성적용 — 학번·이름·최종점수. 세 회차가 모두 마감된 뒤에만 나간다. */
+r.get('/export/final', async (_req, res) => {
+  const unsealed = await query<{ round: number }>(
+    'SELECT round FROM round_state WHERE sealed_at IS NULL ORDER BY round');
+  if (unsealed.length) {
+    return res.status(409).json({
+      error: `${unsealed.map((u) => u.round).join('·')}차가 마감되지 않았습니다. 세 회차가 모두 마감된 뒤에 내보낼 수 있습니다.`,
+    });
+  }
+  const rows = await query(`
+    SELECT student_no, name, r1, r2, r3, final_score FROM v_final_score
+    ORDER BY student_no
+  `);
+  sendCsv(res, `졸업심사_성적_${new Date().toISOString().slice(0, 10)}.csv`, [
+    ['학번', '이름', '1차', '2차', '3차', '최종'],
+    ...rows.map((x: any) => [x.student_no, x.name, x.r1, x.r2, x.r3, x.final_score]),
+  ]);
+});
+
+/** ③ 제출 현황 — 회차별 학생 제출 상태. 마감 직전 점검용. */
+r.get('/export/submissions', async (req, res) => {
+  const round = Number(req.query.round) || await currentRound();
+  const rows = await query(`
+    SELECT st.student_no, st.name, s.is_submitted, s.submitted_at,
+           s.source_title, s.source_author,
+           count(a.id) FILTER (WHERE a.is_present)::int AS present,
+           string_agg(CASE WHEN a.is_present THEN a.seq || '. ' || a.title END, ' / '
+                      ORDER BY a.seq) AS titles
+    FROM student st
+    LEFT JOIN submission s ON s.student_id = st.id AND s.round = $1
+    LEFT JOIN artwork a ON a.submission_id = s.id
+    GROUP BY st.id, s.id ORDER BY st.student_no
+  `, [round]);
+  sendCsv(res, `졸업심사_${round}차_제출현황.csv`, [
+    ['학번', '이름', '제출', '제출시각', '원작', '작가', '작품수', '작품명'],
+    ...rows.map((x: any) => [
+      x.student_no, x.name, x.is_submitted ? '완료' : '미제출', x.submitted_at,
+      x.source_title, x.source_author, `${x.present} / 3`, x.titles,
+    ]),
+  ]);
+});
+
+// ------------------------------------------------------------
+
+
+/**
+ * 해당 회차의 제출 껍데기를 확보한다.
+ *
+ * 제출 행은 원래 차수 전환 시점에 만들어진다.
+ * 그런데 순서는 그 전에 미리 짜 두고 싶은 것이 자연스럽다.
+ * 행이 없으면 순서를 넣을 자리도 없으므로 필요할 때 만들어 둔다.
+ * 이미 있으면 아무 일도 하지 않는다.
+ */
+async function ensureRound(c: any, round: number) {
+  await c.query(
+    `INSERT INTO submission (student_id, round) SELECT id, $1 FROM student
+     ON CONFLICT (student_id, round) DO NOTHING`, [round]);
+  await c.query(
+    `INSERT INTO artwork (submission_id, seq)
+     SELECT s.id, g.seq FROM submission s CROSS JOIN (VALUES (1),(2),(3)) g(seq)
+     WHERE s.round = $1 ON CONFLICT (submission_id, seq) DO NOTHING`, [round]);
+}
+
+// ------------------------------------------------------------
+// 심사 순서
+// ------------------------------------------------------------
+
+/**
+ * 회차별 심사 순서.
+ *
+ * 관리자가 정하고 심사위원 전원이 같은 순서를 따른다.
+ * 회차마다 따로 정한다. 1차에서 본 순서를 3차에도 그대로 쓸 이유가 없다.
+ * 정하지 않으면 학번 순으로 보인다.
+ */
+r.get('/order', async (req, res) => {
+  const round = Number(req.query.round) || await currentRound();
+  const rows = await query(`
+    SELECT st.student_no AS "studentNo", st.name,
+           s.display_order AS "order",
+           s.is_submitted AS "isSubmitted",
+           count(a.id) FILTER (WHERE a.is_present)::int AS "presentCount"
+    FROM student st
+    LEFT JOIN submission s ON s.student_id = st.id AND s.round = $1
+    LEFT JOIN artwork a ON a.submission_id = s.id
+    GROUP BY st.id, s.id
+    ORDER BY s.display_order NULLS LAST, st.student_no
+  `, [round]);
+  res.json({ round, students: rows });
+});
+
+r.put('/order', async (req, res) => {
+  const body = z.object({
+    round: z.number().int().min(1).max(3),
+    orders: z.array(z.object({
+      studentNo: z.string(),
+      order: z.number().int().min(1).nullable(),
+    })),
+  }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: '요청 형식이 올바르지 않습니다.' });
+
+  // 같은 번호가 둘이면 순서가 무의미해진다. 저장 전에 잡는다.
+  const used = body.data.orders.map((o) => o.order).filter((n): n is number => n !== null);
+  const dup = used.filter((n, i) => used.indexOf(n) !== i);
+  if (dup.length) {
+    return res.status(400).json({ error: `${[...new Set(dup)].join(', ')}번이 중복됩니다.` });
+  }
+
+  await tx(async (c) => {
+    await ensureRound(c, body.data.round);
+    // 한 번 비운 뒤 다시 넣는다. 중간 상태에서 고유 제약에 걸리는 것을 막는다.
+    await c.query('UPDATE submission SET display_order = NULL WHERE round = $1', [body.data.round]);
+    for (const o of body.data.orders) {
+      if (o.order === null) continue;
+      await c.query(`
+        UPDATE submission SET display_order = $3
+        FROM student st
+        WHERE submission.student_id = st.id AND st.student_no = $1 AND submission.round = $2
+      `, [o.studentNo, body.data.round, o.order]);
+    }
+    await log(c, 'set_order', `round:${body.data.round}`, `${used.length}명 지정`);
+  });
+
+  res.json({ ok: true, assigned: used.length });
+});
+
+/** 학번 순으로 되돌린다. 처음 짤 때의 출발점으로 쓴다. */
+r.post('/order/reset', async (req, res) => {
+  const body = z.object({ round: z.number().int().min(1).max(3) }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: '회차를 지정해 주세요.' });
+
+  await tx(async (c) => {
+    await ensureRound(c, body.data.round);
+    await c.query('UPDATE submission SET display_order = NULL WHERE round = $1', [body.data.round]);
+    await c.query(`
+      UPDATE submission s SET display_order = t.rn
+      FROM (SELECT s2.id, row_number() OVER (ORDER BY st.student_no) AS rn
+            FROM submission s2 JOIN student st ON st.id = s2.student_id
+            WHERE s2.round = $1) t
+      WHERE s.id = t.id
+    `, [body.data.round]);
+    await log(c, 'reset_order', `round:${body.data.round}`, '학번 순으로 초기화');
+  });
+  res.json({ ok: true });
+});
+
+/**
+ * 심사위원 수정.
+ * 이름·아이디·참여 회차를 고치고, 비밀번호는 넣었을 때만 바꾼다.
+ * 비밀번호는 해시로 저장되어 되돌려 볼 수 없으므로 조회는 제공하지 않는다.
+ */
+r.patch('/judges/:id', async (req, res) => {
+  const body = z.object({
+    name: z.string().min(1).optional(),
+    loginId: z.string().min(3).optional(),
+    password: z.string().min(6, '비밀번호는 6자 이상이어야 합니다.').optional(),
+    rounds: z.array(z.number().int().min(1).max(3)).min(1, '참여 회차를 하나 이상 지정해 주세요.').optional(),
+  }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: body.error.issues[0].message });
+
+  const id = Number(req.params.id);
+  const j = await one<{ id: number }>('SELECT id FROM judge WHERE id = $1', [id]);
+  if (!j) return res.status(404).json({ error: '심사위원을 찾을 수 없습니다.' });
+
+  const d = body.data;
+  try {
+    await tx(async (c) => {
+      if (d.name)    await c.query('UPDATE judge SET name = $2 WHERE id = $1', [id, d.name]);
+      if (d.loginId) await c.query('UPDATE judge SET login_id = $2 WHERE id = $1', [id, d.loginId]);
+      if (d.password) {
+        await c.query('UPDATE judge SET pw_hash = $2 WHERE id = $1', [id, await hash(d.password)]);
+      }
+      if (d.rounds) {
+        // 이미 점수를 매긴 회차는 뺄 수 없다. 빼면 그 점수를 조회할 길이 사라진다.
+        const locked = await c.query(
+          'SELECT DISTINCT round FROM score WHERE judge_id = $1 ORDER BY round', [id]);
+        const missing = locked.rows.map((x: any) => x.round).filter((rd: number) => !d.rounds!.includes(rd));
+        if (missing.length) {
+          throw new Error(`${missing.join('·')}차에 이미 매긴 점수가 있어 참여 회차에서 뺄 수 없습니다.`);
+        }
+        await c.query('DELETE FROM judge_round WHERE judge_id = $1', [id]);
+        for (const rd of d.rounds) {
+          await c.query('INSERT INTO judge_round (judge_id, round) VALUES ($1,$2)', [id, rd]);
+        }
+      }
+      await log(c, 'edit_judge', `judge:${id}`, d.password ? '비밀번호 변경 포함' : null);
+    });
+    res.json({ ok: true });
+  } catch (e: any) {
+    res.status(400).json({ error: e.message ?? '수정에 실패했습니다.' });
+  }
+});
+
+/**
+ * 심사위원 삭제.
+ *
+ * 이미 매긴 점수가 있으면 막는다. 심사위원이 사라지면 그 점수가
+ * 누구 것인지 알 수 없게 되고, 이의가 제기됐을 때 설명할 방법이 없다.
+ * 정말 지워야 한다면 점수 탭에서 먼저 칸을 비운 뒤에 지운다.
+ */
+r.delete('/judges/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const j = await one<{ name: string }>('SELECT name FROM judge WHERE id = $1', [id]);
+  if (!j) return res.status(404).json({ error: '심사위원을 찾을 수 없습니다.' });
+
+  const n = await one<{ n: number }>(
+    'SELECT count(*)::int AS n FROM score WHERE judge_id = $1', [id]);
+  if ((n?.n ?? 0) > 0) {
+    return res.status(409).json({
+      error: `이미 매긴 점수가 ${n!.n}건 있어 삭제할 수 없습니다.`,
+      hint: '점수 탭에서 해당 칸을 먼저 비운 뒤 다시 시도하세요.',
+      scores: n!.n,
+    });
+  }
+
+  await tx(async (c) => {
+    await log(c, 'delete_judge', `${id} ${j.name}`, null);
+    await c.query('DELETE FROM judge WHERE id = $1', [id]);
+  });
+  res.json({ ok: true, removed: j.name });
 });
 
 r.get('/score-history', async (_req, res) => {

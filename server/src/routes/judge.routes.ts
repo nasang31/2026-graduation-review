@@ -24,6 +24,7 @@ r.get('/bundle', async (req, res) => {
            st.name,
            sub.id               AS "submissionId",
            sub.is_submitted     AS "isSubmitted",
+           sub.display_order    AS "order",
            sub.source_title     AS "sourceTitle",
            sub.source_author    AS "sourceAuthor",
            sub.source_synopsis  AS "sourceSynopsis",
@@ -43,8 +44,8 @@ r.get('/bundle', async (req, res) => {
     FROM student st
     JOIN submission sub ON sub.student_id = st.id AND sub.round = $1
     LEFT JOIN artwork a ON a.submission_id = sub.id
-    GROUP BY st.id, st.student_no, st.name, sub.id
-    ORDER BY st.student_no
+    GROUP BY st.id, st.student_no, st.name, sub.id, sub.display_order
+    ORDER BY sub.display_order NULLS LAST, st.student_no
   `, [round]);
 
   // 본인이 이미 매긴 점수. 현장에서 이어서 채점할 때 필요하다.

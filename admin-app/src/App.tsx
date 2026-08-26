@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import * as api from './lib/api';
 import Operations from './tabs/Operations';
 import Scores from './tabs/Scores';
+import Order from './tabs/Order';
 import { Judges, Results, Students } from './tabs/Rest';
 
-type Tab = 'ops' | 'students' | 'judges' | 'scores' | 'results';
+type Tab = 'ops' | 'students' | 'order' | 'judges' | 'scores' | 'results';
 
 const TABS: [Tab, string][] = [
   ['ops', '심사 운영'],
   ['students', '학생'],
+  ['order', '심사 순서'],
   ['judges', '심사위원'],
   ['scores', '점수'],
   ['results', '결과'],
@@ -57,6 +59,7 @@ export default function App() {
 
       {tab === 'ops' && <Operations onError={setError} />}
       {tab === 'students' && <Students onError={setError} />}
+      {tab === 'order' && <Order onError={setError} />}
       {tab === 'judges' && <Judges onError={setError} />}
       {tab === 'scores' && <Scores onError={setError} />}
       {tab === 'results' && <Results onError={setError} />}

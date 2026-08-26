@@ -66,7 +66,32 @@ export type StudentRow = {
   studentNo: string; name: string; pwChanged: boolean;
   isSubmitted: boolean; submittedAt: string | null;
   unlockedAt: string | null; presentCount: number;
+  works: { seq: number; title: string | null; imagePath: string | null }[];
 };
+
+/**
+ * 내보내기.
+ * 서버가 파일을 내려주므로 새 탭으로 여는 대신 토큰을 실어 직접 받는다.
+ */
+export async function download(path: string, fallbackName: string) {
+  const res = await fetch(API + path, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  if (!res.ok) {
+    const b = await res.json().catch(() => ({}));
+    throw new Error(b.error ?? '내보내기에 실패했습니다.');
+  }
+  const blob = await res.blob();
+  const cd = res.headers.get('Content-Disposition') ?? '';
+  const m = /filename\*=UTF-8''([^;]+)/.exec(cd);
+  const name = m ? decodeURIComponent(m[1]) : fallbackName;
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
 export const getSubmissions = (round: number) =>
   call(`/admin/submissions?round=${round}`) as Promise<{ round: number; students: StudentRow[] }>;
 export const addStudent = (studentNo: string, name: string) =>
@@ -86,6 +111,24 @@ export const resetPassword = (studentNo: string) =>
   call(`/admin/students/${studentNo}/reset-password`, { method: 'POST' });
 
 export type Judge = { id: number; name: string; loginId: string; rounds: number[] };
+
+export const editJudge = (id: number, b: {
+  name?: string; loginId?: string; password?: string; rounds?: number[];
+}) => call(`/admin/judges/${id}`, { method: 'PATCH', body: JSON.stringify(b) });
+
+export const deleteJudge = (id: number) =>
+  call(`/admin/judges/${id}`, { method: 'DELETE' });
+
+export type OrderRow = {
+  studentNo: string; name: string;
+  order: number | null; isSubmitted: boolean; presentCount: number;
+};
+export const getOrder = (round: number) =>
+  call(`/admin/order?round=${round}`) as Promise<{ round: number; students: OrderRow[] }>;
+export const putOrder = (round: number, orders: { studentNo: string; order: number | null }[]) =>
+  call('/admin/order', { method: 'PUT', body: JSON.stringify({ round, orders }) });
+export const resetOrder = (round: number) =>
+  call('/admin/order/reset', { method: 'POST', body: JSON.stringify({ round }) });
 export const getJudges = () => call('/admin/judges') as Promise<{ judges: Judge[] }>;
 export const addJudge = (b: { name: string; loginId: string; password: string; rounds: number[] }) =>
   call('/admin/judges', { method: 'POST', body: JSON.stringify(b) });

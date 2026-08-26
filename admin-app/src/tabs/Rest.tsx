@@ -17,6 +17,7 @@ export function Students({ onError }: { onError: (m: string) => void }) {
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ studentNo: '', name: '' });
   const [remove, setRemove] = useState<{ row: api.StudentRow; impact: any } | null>(null);
+  const [photo, setPhoto] = useState<{ url: string; label: string } | null>(null);
 
   const load = useCallback(async (r: number) => {
     try { const d = await api.getSubmissions(r); setRows(d.students); setRound(r); }
@@ -68,6 +69,20 @@ export function Students({ onError }: { onError: (m: string) => void }) {
                   {r.presentCount} / 3
                   {r.presentCount < 3 && <span className="pill wait" style={{ marginLeft: 6 }}>미달</span>}
                 </td>
+                <td>
+                  {/* 이미 저장된 이미지를 보여줄 뿐이다. 새로 만들거나 쌓이는 것은 없다. */}
+                  <div className="thumbs">
+                    {(r.works ?? []).map((w) => (
+                      <button key={w.seq} className="thumb" title={`작품 ${w.seq} · ${w.title ?? ''}`}
+                              onClick={() => w.imagePath && setPhoto({ url: w.imagePath, label: `${r.name} · 작품 ${w.seq}` })}>
+                        {w.imagePath
+                          ? <img src={w.imagePath} alt={`작품 ${w.seq}`} loading="lazy" />
+                          : <span>{w.seq}</span>}
+                      </button>
+                    ))}
+                    {(r.works ?? []).length === 0 && <span style={{ color: 'var(--faint)' }}>—</span>}
+                  </div>
+                </td>
                 <td>{r.pwChanged ? <span className="pill ok">변경함</span> : <span className="pill no">학번 그대로</span>}</td>
                 <td>{r.unlockedAt ? <span className="pill brass">{when(r.unlockedAt)}</span> : '—'}</td>
                 <td>
@@ -88,11 +103,25 @@ export function Students({ onError }: { onError: (m: string) => void }) {
         </table>
       </div>
 
-      <div style={{ marginTop: 14 }}>
+      <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
         <button className="mini hot" onClick={() => { setForm({ studentNo: '', name: '' }); setAdding(true); }}>
           학생 추가
         </button>
+        <span style={{ flex: 1 }} />
+        <button className="mini" onClick={async () => {
+          try { await api.download(`/admin/export/submissions?round=${round}`, '제출현황.csv'); }
+          catch (e: any) { onError(e.message); }
+        }}>
+          {round}차 제출현황 내려받기
+        </button>
       </div>
+
+      {photo && (
+        <div className="lightbox" onClick={() => setPhoto(null)}>
+          <img src={photo.url} alt={photo.label} />
+          <span>{photo.label}</span>
+        </div>
+      )}
 
       {adding && (
         <Modal onClose={() => setAdding(false)}>
@@ -177,6 +206,7 @@ export function Students({ onError }: { onError: (m: string) => void }) {
 export function Judges({ onError }: { onError: (m: string) => void }) {
   const [judges, setJudges] = useState<api.Judge[]>([]);
   const [open, setOpen] = useState(false);
+  const [edit, setEdit] = useState<api.Judge | null>(null);
   const [form, setForm] = useState({ name: '', loginId: '', password: '', rounds: [1, 2, 3] as number[] });
 
   const load = useCallback(async () => {
@@ -194,7 +224,7 @@ export function Judges({ onError }: { onError: (m: string) => void }) {
 
       <div className="tablewrap" style={{ marginBottom: 16 }}>
         <table>
-          <thead><tr><th>이름</th><th>아이디</th><th>참여 회차</th></tr></thead>
+          <thead><tr><th>이름</th><th>아이디</th><th>참여 회차</th><th></th></tr></thead>
           <tbody>
             {judges.map((j) => (
               <tr key={j.id}>
@@ -204,9 +234,22 @@ export function Judges({ onError }: { onError: (m: string) => void }) {
                   <span key={n} className={`pill ${j.rounds.includes(n) ? 'ok' : 'wait'}`}
                         style={{ marginRight: 5 }}>{n}차</span>
                 ))}</td>
+                <td>
+                  <button className="mini" onClick={() => {
+                    setForm({ name: j.name, loginId: j.loginId, password: '', rounds: [...j.rounds] });
+                    setEdit(j);
+                  }}>수정</button>{' '}
+                  <button className="mini warn" onClick={async () => {
+                    if (!confirm(`${j.name} 심사위원을 삭제합니다. 계속할까요?`)) return;
+                    try { await api.deleteJudge(j.id); await load(); }
+                    catch (e: any) {
+                      onError(e.body?.hint ? `${e.message} ${e.body.hint}` : e.message);
+                    }
+                  }}>삭제</button>
+                </td>
               </tr>
             ))}
-            {!judges.length && <tr><td colSpan={3} style={{ color: 'var(--muted)' }}>등록된 심사위원이 없습니다.</td></tr>}
+            {!judges.length && <tr><td colSpan={4} style={{ color: 'var(--muted)' }}>등록된 심사위원이 없습니다.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -214,6 +257,59 @@ export function Judges({ onError }: { onError: (m: string) => void }) {
       <button className="mini hot" disabled={judges.length >= 6} onClick={() => setOpen(true)}>
         {judges.length >= 6 ? '6명이 모두 등록되었습니다' : '심사위원 추가'}
       </button>
+
+      {edit && (
+        <Modal onClose={() => setEdit(null)}>
+          <h3>{edit.name} 심사위원 수정</h3>
+          <p>비밀번호는 저장된 값을 볼 수 없습니다. 바꿀 때만 입력하세요.</p>
+
+          <label className="lab">이름</label>
+          <input type="text" style={{ width: '100%', marginBottom: 12 }} value={form.name}
+                 onChange={(e) => setForm({ ...form, name: e.target.value })}
+                 onCompositionEnd={(e) => setForm({ ...form, name: e.currentTarget.value })} />
+
+          <label className="lab">아이디</label>
+          <input type="text" style={{ width: '100%', marginBottom: 12 }} value={form.loginId}
+                 onChange={(e) => setForm({ ...form, loginId: e.target.value })} />
+
+          <label className="lab">새 비밀번호 <span style={{ color: 'var(--faint)', fontWeight: 400 }}>비워 두면 그대로</span></label>
+          <input type="text" style={{ width: '100%', marginBottom: 12 }} value={form.password}
+                 placeholder="바꾸지 않으려면 비워 두세요"
+                 onChange={(e) => setForm({ ...form, password: e.target.value })} />
+
+          <label className="lab">참여 회차</label>
+          <div className="roundpick">
+            {[1, 2, 3].map((n) => (
+              <button key={n} aria-pressed={form.rounds.includes(n)}
+                      onClick={() => setForm({
+                        ...form,
+                        rounds: form.rounds.includes(n)
+                          ? form.rounds.filter((x) => x !== n)
+                          : [...form.rounds, n].sort(),
+                      })}>{n}차</button>
+            ))}
+          </div>
+          <p className="sub" style={{ marginTop: 8, marginBottom: 0 }}>
+            이미 점수를 매긴 회차는 뺄 수 없습니다.
+          </p>
+
+          <div className="row">
+            <button className="mini" onClick={() => setEdit(null)}>취소</button>
+            <button className="mini hot"
+                    disabled={!form.name || form.loginId.length < 3 || !form.rounds.length
+                              || (form.password.length > 0 && form.password.length < 6)}
+                    onClick={async () => {
+                      try {
+                        await api.editJudge(edit.id, {
+                          name: form.name, loginId: form.loginId, rounds: form.rounds,
+                          ...(form.password ? { password: form.password } : {}),
+                        });
+                        setEdit(null); await load();
+                      } catch (e: any) { onError(e.message); }
+                    }}>저장</button>
+          </div>
+        </Modal>
+      )}
 
       {open && (
         <Modal onClose={() => setOpen(false)}>
@@ -292,6 +388,22 @@ export function Results({ onError }: { onError: (m: string) => void }) {
           미수신 점수가 있는 상태로 닫혔을 수 있습니다. 확정 전에 점수 탭에서 빈 셀을 확인하세요.
         </div>
       )}
+
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+        <button className="mini" onClick={async () => {
+          try { await api.download('/admin/export/full', '전체백업.csv'); }
+          catch (e: any) { onError(e.message); }
+        }}>전체 백업 내려받기</button>
+        <button className="mini hot" disabled={!d.canFinalize} onClick={async () => {
+          try { await api.download('/admin/export/final', '성적.csv'); }
+          catch (e: any) { onError(e.message); }
+        }}>성적용 내려받기</button>
+        {!d.canFinalize && (
+          <span style={{ color: 'var(--muted)', fontSize: 12, alignSelf: 'center' }}>
+            세 회차가 모두 마감되어야 성적용을 받을 수 있습니다
+          </span>
+        )}
+      </div>
 
       <div className="tablewrap">
         <table>

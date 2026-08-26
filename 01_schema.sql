@@ -138,6 +138,14 @@ CREATE TABLE submission (
     source_author    TEXT,        -- 작가명
     source_synopsis  TEXT,        -- 줄거리
 
+    -- 심사 순서 (회차별)
+    --
+    -- 관리자가 정하고 심사위원 전원이 같은 순서를 따른다.
+    -- 회차마다 따로 정할 수 있어 submission에 둔다. 학생 속성이 아니라
+    -- '그 회차에 몇 번째로 볼 것인가'이기 때문이다.
+    -- 비어 있으면 학번 순으로 보인다.
+    display_order    SMALLINT,
+
     -- 제출 상태와 잠금은 별개다 (v5 §5-4)
     is_submitted     BOOLEAN NOT NULL DEFAULT FALSE,
     submitted_at     TIMESTAMPTZ,
@@ -151,6 +159,9 @@ CREATE TABLE submission (
 );
 
 CREATE INDEX idx_submission_round ON submission (round);
+-- 회차 안에서 순서 번호가 겹치지 않게 한다. 같은 번호가 둘이면 순서가 무의미해진다.
+CREATE UNIQUE INDEX idx_submission_order ON submission (round, display_order)
+  WHERE display_order IS NOT NULL;
 
 CREATE TABLE artwork (
     id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
