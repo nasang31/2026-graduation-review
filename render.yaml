@@ -9,7 +9,10 @@ services:
     region: singapore
     buildCommand: npm run install:all && npm run build
     startCommand: npm start
-    healthCheckPath: /api/health
+    # 서버 생존만 확인한다. DB를 건드리지 않는다.
+    # /api/health로 두면 데이터베이스가 잠깐 흔들렸다는 이유로
+    # 배포가 실패하고 멀쩡한 서버가 통째로 내려간다.
+    healthCheckPath: /api/ping
     envVars:
       - key: NODE_VERSION
         value: "20"

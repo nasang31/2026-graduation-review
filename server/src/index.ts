@@ -20,14 +20,36 @@ app.use(express.json({ limit: '2mb' }));
  * DB까지 확인해야 의미가 있다. 서버만 살아 있고 DB가 죽어 있으면
  * 클라이언트가 온라인으로 착각해 점수를 보내고 실패한다.
  */
+/**
+ * 상태 확인.
+ *
+ * 배포 점검이 이 주소를 부른다. 그래서 **DB가 죽어도 200을 돌려준다.**
+ *
+ * DB 실패를 배포 실패로 만들면 안 된다.
+ * 데이터베이스가 잠깐 흔들렸다는 이유로 서버가 통째로 내려가고,
+ * 그때 심사위원 태블릿이 점수를 보내면 받을 곳이 없어진다.
+ * 서버는 살아 있어야 하고, DB 상태는 응답 안에 적어 알린다.
+ *
+ * 태블릿도 이 주소로 연결을 확인한다. ok가 false면 전송을 미루고 기기에 쌓아 둔다.
+ */
 app.get('/api/health', async (_req, res) => {
+  const started = Date.now();
   try {
-    await pool.query('SELECT 1');
-    res.json({ ok: true, round: await currentRound(), serverTime: new Date().toISOString() });
-  } catch {
-    res.status(503).json({ ok: false });
+    const round = await currentRound();
+    res.json({ ok: true, round, ms: Date.now() - started, serverTime: new Date().toISOString() });
+  } catch (e: any) {
+    console.error('[health] db 확인 실패', e.message);
+    res.json({
+      ok: false,
+      db: e.message ?? 'unknown',
+      ms: Date.now() - started,
+      serverTime: new Date().toISOString(),
+    });
   }
 });
+
+/** 서버 자체가 떠 있는지만 본다. DB를 건드리지 않는다. */
+app.get('/api/ping', (_req, res) => res.json({ ok: true }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/student', studentRoutes);
@@ -97,6 +119,16 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 });
 
 const port = Number(process.env.PORT) || 3000;
-app.listen(port, () => console.log(`[server] listening on ${port}`));
+app.listen(port, () => {
+  console.log(`[server] listening on ${port}`);
+
+  // 시작 직후 한 번 확인해 로그에 남긴다.
+  // 배포가 끝난 뒤에야 문제를 발견하는 것보다 여기서 보이는 편이 낫다.
+  pool.query('SELECT 1')
+    .then(() => console.log('[db] 연결 확인'))
+    .catch((e) => console.error('[db] 연결 실패 —', e.message,
+      '\n     DATABASE_URL을 확인하세요. Render 무료 플랜은 IPv4만 쓰므로',
+      '\n     Supabase의 Session pooler 주소여야 합니다.'));
+});
 
 export default app;

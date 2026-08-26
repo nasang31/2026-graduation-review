@@ -17,8 +17,29 @@ types.setTypeParser(types.builtins.NUMERIC, (v) => parseFloat(v));
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.PGSSL === 'disable' ? undefined : { rejectUnauthorized: false },
-  max: 10,
+
+  /**
+   * 동시 연결 수.
+   *
+   * 무료 플랜의 연결 풀러는 받아줄 수 있는 수가 넉넉하지 않다.
+   * 게다가 배포할 때 새 서버와 옛 서버가 잠시 함께 떠 있어 이 값의 두 배를 쓴다.
+   * 심사위원 6명과 학생 30명이 쓰는 규모에 10은 과하다.
+   */
+  max: 5,
   idleTimeoutMillis: 30_000,
+
+  /**
+   * 연결을 못 얻을 때 기다리는 시간.
+   *
+   * 이 값이 없으면 영원히 기다린다. 오류도 안 나고 응답도 안 간다.
+   * 그 사이 배포 점검이 시간 초과로 실패하고, 멀쩡한 서버가 통째로 내려간다.
+   * 실제로 그렇게 한 번 죽었다. 8초 안에 못 붙으면 못 붙는 것으로 본다.
+   */
+  connectionTimeoutMillis: 8_000,
+
+  /** 한 질의가 오래 붙들고 있지 않게 한다. 심사 중 화면이 멈추는 것을 막는다. */
+  statement_timeout: 15_000,
+  keepAlive: true,
 });
 
 pool.on('error', (err) => {
