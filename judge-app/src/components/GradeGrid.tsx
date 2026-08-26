@@ -13,11 +13,20 @@ export type Grade = (typeof GRADES)[number];
  * 세로보다 눈으로 짚기 쉽다. 배열 순서가 그 구조를 만든다.
  */
 export default function GradeGrid({
-  selected, locked, held, onSelect,
+  selected, locked, held, onlyFail, onSelect,
 }: {
   selected: Grade | null;
   locked: boolean;
   held: boolean;
+  /**
+   * 미제출 작품 슬롯에서 켠다. F 외의 등급을 막는다.
+   *
+   * 집계는 미제출 작품을 0점으로 처리한다. 여기서 A+를 누를 수 있게 두면
+   * 심사위원이 준 등급과 실제 점수가 어긋난다. 그 어긋남은 화면 어디에도
+   * 드러나지 않아 나중에 이의가 제기되면 설명할 방법이 없다.
+   * F는 0점이라 집계와 정확히 일치한다. 그래서 F만 연다.
+   */
+  onlyFail?: boolean;
   onSelect: (g: Grade) => void;
 }) {
   return (
@@ -30,6 +39,7 @@ export default function GradeGrid({
             className="grade"
             data-fail={g === 'F'}
             aria-pressed={selected === g}
+            disabled={onlyFail && g !== 'F'}
             onClick={() => onSelect(g)}
           >
             {g}

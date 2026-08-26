@@ -32,7 +32,17 @@ export default function ScoreScreen({
 
   const firstPresent = tabs.findIndex((a) => a?.isPresent);
   const [tab, setTab] = useState(Math.max(firstPresent, 0));
-  const artwork = tabs[tab]?.isPresent ? tabs[tab] : null;
+  const artwork = tabs[tab];
+  /**
+   * 제출되지 않은 작품 슬롯.
+   *
+   * 자동으로 0점 처리되므로 심사위원이 아무것도 누르지 않아도 집계는 맞는다.
+   * 다만 누르고 싶을 때 누를 수 있어야 한다. 심사위원이 현장에서
+   * '이 학생은 작품이 둘뿐이다'를 눈으로 확인한 사실과
+   * 시스템이 그냥 비어 있는 것은 다른 이야기다.
+   * F만 열어 둔다. F는 0점이라 집계와 정확히 일치한다.
+   */
+  const absent = !!artwork && !artwork.isPresent;
 
   const saved = artwork ? scores.get(scoreKey(bundle.round, artwork.artworkId)) : undefined;
   const [pick, setPick] = useState<Grade | null>(null);
@@ -109,7 +119,7 @@ export default function ScoreScreen({
         <div className="top-row">
           <div className="tabs" role="tablist">
             {tabs.map((a, i) => {
-              const absent = !a?.isPresent;
+              const gone = !a?.isPresent;
               const s = a ? scores.get(scoreKey(bundle.round, a.artworkId)) : undefined;
               return (
                 <button
@@ -117,12 +127,11 @@ export default function ScoreScreen({
                   className="tab"
                   role="tab"
                   aria-selected={i === tab}
-                  data-absent={absent}
-                  disabled={absent}
+                  data-absent={gone}
                   onClick={() => guard(() => setTab(i))}
                 >
                   작품 {i + 1}
-                  {absent ? <span className="absent-mark">미제출</span>
+                  {gone ? <span className="absent-mark">{s?.isFinal ? 'F 기록됨' : '미제출'}</span>
                     : s?.isFinal ? <span className="dot done" /> : null}
                 </button>
               );
@@ -132,10 +141,14 @@ export default function ScoreScreen({
       </header>
 
       <main className="band-mid">
-        {!artwork ? (
-          <p style={{ color: 'var(--muted)' }}>
-            작품 {tab + 1}은 제출되지 않았습니다. 채점 대상이 아니며 0점으로 집계됩니다.
-          </p>
+        {!artwork || absent ? (
+          <div className="gate" style={{ paddingTop: 40 }}>
+            <h2>작품 {tab + 1}은 제출되지 않았습니다</h2>
+            <p>
+              누르지 않아도 0점으로 집계됩니다.<br />
+              현장에서 작품이 없는 것을 확인하셨다면 아래에서 F를 기록해 두실 수 있습니다.
+            </p>
+          </div>
         ) : (
           <>
             <div className="field">
@@ -194,6 +207,7 @@ export default function ScoreScreen({
           selected={pick ?? (saved?.grade as Grade) ?? null}
           locked={locked}
           held={held}
+          onlyFail={absent}
           onSelect={(g) => { setPick(g); setHint(false); }}
         />
 
@@ -214,7 +228,11 @@ export default function ScoreScreen({
             confirm();
           }}
         >
-          {locked ? '수정' : pick ? `${pick} 확정` : hint ? '위에서 등급을 먼저 누르세요' : '등급을 선택하세요'}
+          {locked ? '수정'
+            : pick ? `${pick} 확정`
+            : hint ? '위에서 등급을 먼저 누르세요'
+            : absent ? 'F만 기록할 수 있습니다'
+            : '등급을 선택하세요'}
         </button>
 
         <div className="save-state">

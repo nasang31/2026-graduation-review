@@ -17,8 +17,13 @@ export default function JudgeList({
 
   const rows = useMemo(() => bundle.students.map((s, i) => {
     const marks = s.artworks.map((a) => {
-      if (!a.isPresent) return { seq: a.seq, state: 'absent' as const, label: '미제출' };
       const sc = scores.get(scoreKey(bundle.round, a.artworkId));
+      if (!a.isPresent) {
+        // 미제출 슬롯에 심사위원이 F를 눌러 둔 경우 그것을 보여준다.
+        return sc?.isFinal
+          ? { seq: a.seq, state: 'absent' as const, label: sc.grade }
+          : { seq: a.seq, state: 'absent' as const, label: '—' };
+      }
       return sc?.isFinal
         ? { seq: a.seq, state: 'done' as const, label: sc.grade }
         : { seq: a.seq, state: 'none' as const, label: '—' };
@@ -72,11 +77,19 @@ export default function JudgeList({
           <div className="bar"><i style={{ width: `${(done / Math.max(rows.length, 1)) * 100}%` }} /></div>
         </div>
 
+        {/*
+          세 버튼에 모두 숫자를 붙인다.
+          하나에만 숫자가 있으면 그 숫자가 무엇을 세는지 헷갈리고,
+          순회 중에는 남은 인원과 끝낸 인원을 동시에 보고 싶어진다.
+        */}
         <div className="filters">
-          {([['all', '전체'], ['todo', '미완료'], ['done', '완료']] as const).map(([k, label]) => (
+          {([
+            ['all',  '전체',   rows.length],
+            ['todo', '미완료', rows.length - done],
+            ['done', '완료',   done],
+          ] as const).map(([k, label, n]) => (
             <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>
-              {label}
-              {k === 'todo' && ` ${rows.length - done}`}
+              {label}<b>{n}</b>
             </button>
           ))}
         </div>
@@ -99,7 +112,7 @@ export default function JudgeList({
               </span>
               <span className="marks">
                 {r.marks.map((m) => (
-                  <i key={m.seq} data-state={m.state}>{m.state === 'absent' ? '—' : m.label}</i>
+                  <i key={m.seq} data-state={m.state}>{m.label}</i>
                 ))}
               </span>
             </button>

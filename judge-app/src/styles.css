@@ -23,7 +23,7 @@
   --fail: #c4544a;
   --ok: #7aa88f;
 
-  --fs: 15px;
+  --fs: 16px;
   --pad: 16px;
 
   color-scheme: dark;
@@ -38,8 +38,8 @@ html, body, #root { height: 100%; margin: 0; }
   14px는 화면으로 볼 때는 충분해 보이지만 태블릿을 손에 들고
   팔 길이만큼 떨어뜨리면 작다. 실기기에서 확인한 결과다.
 */
-@media (min-width: 760px) { :root { --fs: 17px; } }
-@media (min-width: 1000px) { :root { --fs: 18px; } }
+@media (min-width: 760px) { :root { --fs: 18px; } }
+@media (min-width: 1000px) { :root { --fs: 19px; } }
 
 body {
   background: var(--ink);
@@ -293,6 +293,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brass); out
 .grade:active { background: var(--line); }
 .grade[aria-pressed="true"] { background: var(--brass); color: #17130a; border-color: var(--brass); font-weight: 700; }
 .grade[data-fail="true"] { color: var(--fail); border-color: rgba(196,84,74,.4); }
+.grade:disabled { opacity: .22; cursor: default; }
 .grade[data-fail="true"][aria-pressed="true"] { background: var(--fail); color: #fff; }
 
 .confirm {
@@ -340,6 +341,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brass); out
   padding: 10px; min-height: 44px; color: var(--muted); font-size: 0.88em;
 }
 .filters button[aria-pressed="true"] { background: var(--raise); color: var(--paper); border-color: var(--muted); }
+.filters button b { font-variant-numeric: tabular-nums; font-weight: 650; margin-left: 2px; }
+.filters button b { font-weight: 650; font-variant-numeric: tabular-nums; margin-left: 3px; }
+.filters button b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;   /* 숫자 폭이 고정되어 버튼이 덜컹거리지 않는다 */
+  margin-left: 7px;
+}
+.filters button[aria-pressed="true"] b { color: var(--paper); }
 
 .row {
   display: flex; align-items: center; gap: 12px;
