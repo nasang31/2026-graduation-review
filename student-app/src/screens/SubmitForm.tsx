@@ -18,10 +18,11 @@ export default function SubmitForm({ name, onLogout }: { name: string; onLogout:
   const [closed, setClosed] = useState(false);
   const [sub, setSub] = useState<Submission | null>(null);
   const [artworks, setArtworks] = useState<Artwork[]>([blank(1), blank(2), blank(3)]);
-  const [tab, setTab] = useState(0);
   const [save, setSave] = useState<SaveState>('idle');
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
-  const [confirm, setConfirm] = useState<null | { missing: string[]; stale: string[]; dupField: boolean }>(null);
+  const [confirm, setConfirm] = useState<null | {
+    missing: string[]; stale: string[]; dupField: boolean; empty: number[];
+  }>(null);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
 
@@ -151,7 +152,19 @@ export default function SubmitForm({ name, onLogout }: { name: string; onLogout:
     const used = artworks.map((a) => a.field).filter(Boolean);
     const dupField = new Set(used).size !== used.length;
 
-    setConfirm({ missing, stale, dupField });
+    /**
+     * 비어 있는 작품 칸.
+     *
+     * 원칙은 세 작품 모두 제출이다. 다만 사정이 있어 못 내는 경우까지
+     * 시스템이 막지는 않는다. 대신 그냥 지나가게 두지도 않는다.
+     * 빈 칸이 있으면 제출 직전에 한 번 짚어 준다.
+     * 몰라서 비운 것과 알고 비운 것은 다르다.
+     */
+    const empty = artworks
+      .map((a, i) => (a.title && a.imagePath ? null : i + 1))
+      .filter((n): n is number => n !== null && n !== 1);
+
+    setConfirm({ missing, stale, dupField, empty });
   }
 
   async function doSubmit() {
@@ -239,33 +252,30 @@ export default function SubmitForm({ name, onLogout }: { name: string; onLogout:
           </div>
         </section>
 
-        <div className="worktabs" role="tablist">
-          {[0, 1, 2].map((i) => (
-            <button key={i} role="tab" aria-selected={tab === i} onClick={() => setTab(i)}>
-              작품 {i + 1}
-              {i > 0 && !filled[i] && <span className="optional">선택</span>}
-              {filled[i] && <span className="tick">●</span>}
-            </button>
-          ))}
-        </div>
+        {/*
+          작품 셋을 세로로 이어 놓는다.
+          탭으로 나누면 작품2가 있다는 것 자체를 못 보고 넘어가는 학생이 생긴다.
+          스크롤하다 자연스럽게 만나게 하는 편이 확실하다.
+          동시에 세 폼이 각자 존재하게 되므로 한쪽 사진이 다른 쪽에 비치는 일도 없다.
+        */}
+        {[0, 1, 2].map((i) => (
+          <section className="worksection" key={i}>
+            <div className="worksection-head">
+              <span className="no">{i + 1}</span>
+              <h2>작품 {i + 1}</h2>
+              {filled[i] && <span className="state">작성됨</span>}
+            </div>
 
-        <section className="section" style={{ marginTop: 0 }}>
-          {/*
-            key를 붙여 탭마다 새 컴포넌트로 만든다.
-            이것이 없으면 React가 같은 컴포넌트를 재사용해
-            작품1에서 고른 사진의 미리보기가 작품2·3에도 그대로 남는다.
-            서버에는 작품별로 따로 저장되지만 화면만 잘못 보이던 문제다.
-          */}
-          <ArtworkForm
-            key={tab}
-            seq={tab + 1}
-            value={artworks[tab]}
-            locked={readOnly}
-            required={tab === 0}
-            carried={carried}
-            onChange={(p) => patchArtwork(tab, p)}
-          />
-        </section>
+            <ArtworkForm
+              seq={i + 1}
+              value={artworks[i]}
+              locked={readOnly}
+              required
+              carried={carried}
+              onChange={(p) => patchArtwork(i, p)}
+            />
+          </section>
+        ))}
       </div>
 
       <div className="actionbar">
@@ -306,6 +316,13 @@ export default function SubmitForm({ name, onLogout }: { name: string; onLogout:
                     <ul style={{ margin: '8px 0 0' }}>
                       {confirm.stale.map((s) => <li key={s}>{s}</li>)}
                     </ul>
+                  </div>
+                )}
+
+                {confirm.empty.length > 0 && (
+                  <div className="note">
+                    <b>작품 {confirm.empty.join('·')}이(가) 비어 있습니다.</b>
+                    <br />작품은 세 개를 내는 것이 원칙입니다. 아직 작성 중이라면 돌아가서 채워 주세요.
                   </div>
                 )}
 

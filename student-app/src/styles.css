@@ -142,18 +142,46 @@ input:disabled, textarea:disabled { background: #f4f2ed; color: var(--muted); }
 .size-row span { color: var(--muted); font-size: 14px; }
 
 /* ============================================================
-   작품 탭
+   작품 구획
+
+   탭을 쓰지 않는다. 탭은 원작 섹션의 제목 줄과 생김새가 비슷해
+   처음 쓰는 학생이 그냥 구분선으로 읽고 지나친다.
+   작품2가 있다는 사실 자체를 모르는 것이 가장 큰 문제였다.
+
+   대신 셋을 세로로 잇고 각 구획의 머리를 크게 만든다.
+   번호를 원 안에 넣어 다른 어떤 요소와도 닮지 않게 했다.
+   스크롤하다 이걸 지나칠 수는 없다.
    ============================================================ */
-.worktabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 32px 0 24px; }
-.worktabs button {
-  padding: 11px 20px; font-size: 14px; color: var(--muted);
-  border-bottom: 2px solid transparent; margin-bottom: -1px;
+.worksection { margin: 44px 0; }
+.worksection:first-of-type { margin-top: 36px; }
+
+.worksection-head {
+  display: flex; align-items: center; gap: 14px;
+  padding: 16px 18px; margin-bottom: 22px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ink);
+  border-radius: var(--radius);
 }
-.worktabs button[aria-selected="true"] {
-  color: var(--ink); font-weight: 600; border-bottom-color: var(--ink);
+.worksection-head .no {
+  flex: none; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--ink); color: var(--paper);
+  display: grid; place-items: center;
+  font-size: 15px; font-weight: 600;
 }
-.worktabs .tick { color: var(--ok); margin-left: 6px; font-size: 12px; }
-.worktabs .optional { color: var(--faint); font-size: 11px; margin-left: 5px; }
+.worksection-head h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+.worksection-head .state {
+  margin-left: auto; font-size: 12px; font-weight: 600;
+  color: var(--ok); background: #eef6f1;
+  border-radius: 4px; padding: 3px 10px;
+}
+
+/*
+  세 구획을 똑같이 그린다.
+  2·3을 옅게 처리하면 '안 내도 되는 것'으로 읽힌다.
+  작품은 세 개를 내는 것이 원칙이고, 못 내는 것은 학생의 판단이지
+  시스템이 미리 허락할 일이 아니다.
+*/
 
 /* ============================================================
    이미지
