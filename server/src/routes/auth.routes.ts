@@ -58,7 +58,9 @@ r.post('/login/judge', async (req, res) => {
     [j.id, round]
   );
 
-  res.json({ token: sign({ role: 'judge', id: j.id, name: j.name, round }), name: j.name, round });
+  // id를 함께 내려준다. 기기에 저장하는 점수를 심사위원별로 나누는 데 쓴다.
+  // 태블릿 한 대를 여러 심사위원이 번갈아 쓰는 상황이 실제로 생긴다.
+  res.json({ token: sign({ role: 'judge', id: j.id, name: j.name, round }), id: j.id, name: j.name, round });
 });
 
 r.post('/login/admin', async (req, res) => {

@@ -4,20 +4,23 @@ import { Bundle, LocalScore, scoreKey } from '../lib/store';
 type Filter = 'all' | 'todo' | 'done';
 
 export default function JudgeList({
-  bundle, scores, pendingCount, online, onOpen, onSync,
+  bundle, judgeId, judgeName, scores, pendingCount, online, onOpen, onSync, onLogout,
 }: {
   bundle: Bundle;
+  judgeId: number;
+  judgeName: string;
   scores: Map<string, LocalScore>;
   pendingCount: number;
   online: boolean;
   onOpen: (index: number) => void;
   onSync: () => void;
+  onLogout: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
 
   const rows = useMemo(() => bundle.students.map((s, i) => {
     const marks = s.artworks.map((a) => {
-      const sc = scores.get(scoreKey(bundle.round, a.artworkId));
+      const sc = scores.get(scoreKey(judgeId, bundle.round, a.artworkId));
       if (!a.isPresent) {
         // 미제출 슬롯에 심사위원이 F를 눌러 둔 경우 그것을 보여준다.
         return sc?.isFinal
@@ -54,9 +57,10 @@ export default function JudgeList({
         <div className="top-row">
           <div className="who">
             <strong>{bundle.round}차 심사</strong>
-            <span>{bundle.students.length}명</span>
+            <span>{judgeName}</span>
           </div>
           <div className="counter">{done} / {bundle.students.length} 완료</div>
+          <button className="icon-btn" onClick={onLogout}>로그아웃</button>
         </div>
       </header>
 

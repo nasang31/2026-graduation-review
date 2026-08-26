@@ -5,6 +5,7 @@ import GradeGrid, { Grade } from '../components/GradeGrid';
 
 type Props = {
   bundle: Bundle;
+  judgeId: number;
   index: number;
   scores: Map<string, LocalScore>;
   onScored: () => void;
@@ -15,7 +16,7 @@ type Props = {
 const mm = (n: number | null) => (n == null ? null : n.toLocaleString());
 
 export default function ScoreScreen({
-  bundle, index, scores, onScored, onMove, onList,
+  bundle, judgeId, index, scores, onScored, onMove, onList,
 }: Props) {
   const student: Student = bundle.students[index];
 
@@ -44,7 +45,7 @@ export default function ScoreScreen({
    */
   const absent = !!artwork && !artwork.isPresent;
 
-  const saved = artwork ? scores.get(scoreKey(bundle.round, artwork.artworkId)) : undefined;
+  const saved = artwork ? scores.get(scoreKey(judgeId, bundle.round, artwork.artworkId)) : undefined;
   const [pick, setPick] = useState<Grade | null>(null);
   /**
    * 수정 중인가.
@@ -77,6 +78,7 @@ export default function ScoreScreen({
   async function confirm() {
     if (!pick || !artwork) return;
     await saveScore({
+      judgeId,
       artworkId: artwork.artworkId,
       round: bundle.round,
       grade: pick,
@@ -120,7 +122,7 @@ export default function ScoreScreen({
           <div className="tabs" role="tablist">
             {tabs.map((a, i) => {
               const gone = !a?.isPresent;
-              const s = a ? scores.get(scoreKey(bundle.round, a.artworkId)) : undefined;
+              const s = a ? scores.get(scoreKey(judgeId, bundle.round, a.artworkId)) : undefined;
               return (
                 <button
                   key={i}

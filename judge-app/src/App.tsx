@@ -3,7 +3,7 @@ import {
   Bundle, LocalScore, STORE_META,
   get, put, loadBundle, loadScores, pendingScores, scoreKey,
 } from './lib/store';
-import { fetchBundle, getJudge, getToken, login, startJudging, sync, isOnline } from './lib/api';
+import { fetchBundle, getJudge, getToken, login, logout, startJudging, sync, isOnline, unsentCount } from './lib/api';
 import JudgeList from './screens/JudgeList';
 import ScoreScreen from './screens/ScoreScreen';
 
@@ -19,10 +19,13 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const refreshScores = useCallback(async (round: number) => {
-    const rows = await loadScores(round);
-    setScores(new Map(rows.map((r) => [scoreKey(r.round, r.artworkId), r])));
-    setPending((await pendingScores()).length);
+  const [judgeId, setJudgeId] = useState<number | null>(null);
+  const [judgeName, setJudgeName] = useState('');
+
+  const refreshScores = useCallback(async (jid: number, round: number) => {
+    const rows = await loadScores(jid, round);
+    setScores(new Map(rows.map((r) => [scoreKey(r.judgeId, r.round, r.artworkId), r])));
+    setPending((await pendingScores(jid)).length);
   }, []);
 
   /**
@@ -34,15 +37,17 @@ export default function App() {
     const token = await getToken();
     const judge = await getJudge();
     if (!token || !judge) { setView('login'); return; }
+    setJudgeId(judge.id);
+    setJudgeName(judge.name);
 
     let b = await loadBundle(judge.round) ?? null;
-    if (b) { setBundle(b); await refreshScores(b.round); }
+    if (b) { setBundle(b); await refreshScores(judge.id, b.round); }
 
     if (await isOnline()) {
       try {
         b = await fetchBundle();
         setBundle(b);
-        await refreshScores(b.round);
+        await refreshScores(judge.id, b.round);
       } catch (e: any) {
         if (e.status === 401) {
           // 세션이 끊겨도 기기의 점수는 그대로 둔다. 재로그인 후 올라간다.
@@ -67,7 +72,7 @@ export default function App() {
       setOnline(true);
       const r = await sync();
       if (r.sent) setNotice(`점수 ${r.sent}건을 보냈습니다.`);
-      if (bundle) await refreshScores(bundle.round);
+      if (bundle && judgeId) await refreshScores(judgeId, bundle.round);
     };
     const drop = () => setOnline(false);
     window.addEventListener('online', push);
@@ -80,7 +85,7 @@ export default function App() {
       window.removeEventListener('offline', drop);
       clearInterval(timer);
     };
-  }, [bundle, refreshScores]);
+  }, [bundle, judgeId, refreshScores]);
 
   async function onLogin(loginId: string, password: string) {
     setBusy(true);
@@ -103,10 +108,40 @@ export default function App() {
     if (await isOnline()) startJudging(at).catch(() => {});
   }
 
+  /**
+   * 로그아웃.
+   *
+   * 지우는 것은 로그인 정보뿐이다. 점수와 자료는 기기에 남는다.
+   * 점수는 심사위원별로 따로 저장되므로 다시 로그인하면 본인 것만 되살아난다.
+   * 태블릿 한 대를 여러 심사위원이 번갈아 써도 섞이지 않는다.
+   *
+   * 다만 아직 서버에 못 올린 점수가 있으면 먼저 알린다.
+   * 그 상태로 기기를 넘기면 다음 사람이 인터넷에 연결해도
+   * 앞사람 점수는 올라가지 않는다. 본인이 다시 로그인해야 한다.
+   */
+  async function doLogout() {
+    const left = await unsentCount();
+    if (left > 0) {
+      const go = confirm(
+        `아직 서버에 올라가지 않은 점수 ${left}건이 있습니다.\n\n` +
+        `점수는 기기에 그대로 남고 다시 로그인하면 전송됩니다.\n` +
+        `지금 로그아웃할까요?`
+      );
+      if (!go) return;
+    }
+    await logout();
+    setBundle(null);
+    setScores(new Map());
+    setJudgeId(null);
+    setJudgeName('');
+    setNotice(null);
+    setView('login');
+  }
+
   async function manualSync() {
     const r = await sync();
     setNotice(r.error ?? (r.sent ? `점수 ${r.sent}건을 보냈습니다.` : '보낼 점수가 없습니다.'));
-    if (bundle) await refreshScores(bundle.round);
+    if (bundle && judgeId) await refreshScores(judgeId, bundle.round);
   }
 
   // ---------------------------------------------------------------
@@ -138,7 +173,8 @@ export default function App() {
       <div className="shell">
         <header className="band-top">
           <div className="top-row">
-            <div className="who"><strong>{bundle.round}차 심사</strong><span>{bundle.students.length}명</span></div>
+            <div className="who"><strong>{bundle.round}차 심사</strong><span>{judgeName}</span></div>
+            <button className="icon-btn" onClick={doLogout}>로그아웃</button>
           </div>
         </header>
         <main className="band-mid">
@@ -166,7 +202,8 @@ export default function App() {
         bundle={bundle}
         index={index}
         scores={scores}
-        onScored={() => refreshScores(bundle.round)}
+        judgeId={judgeId!}
+        onScored={() => refreshScores(judgeId!, bundle.round)}
         onMove={setIndex}
         onList={() => setView('list')}
       />
@@ -176,10 +213,13 @@ export default function App() {
   return (
     <JudgeList
       bundle={bundle}
+      judgeId={judgeId!}
+      judgeName={judgeName}
       scores={scores}
       pendingCount={pending}
       online={online}
       onSync={manualSync}
+      onLogout={doLogout}
       onOpen={(i) => { setIndex(i); setView('score'); }}
     />
   );

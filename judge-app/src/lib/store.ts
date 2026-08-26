@@ -94,6 +94,7 @@ export type Bundle = {
 
 /** 기기에 쌓이는 점수 한 건. uploaded가 true가 되기 전까지 절대 삭제 대상이 아니다. */
 export type LocalScore = {
+  judgeId: number;
   artworkId: number;
   round: number;
   grade: string;
@@ -105,7 +106,16 @@ export type LocalScore = {
 // ---------------------------------------------------------------
 
 export const bundleKey = (round: number) => `round:${round}`;
-export const scoreKey = (round: number, artworkId: number) => `${round}:${artworkId}`;
+/**
+ * 점수 저장 키.
+ *
+ * 심사위원 id가 반드시 들어간다.
+ * 이것이 없으면 태블릿 한 대를 두 심사위원이 번갈아 쓸 때
+ * 앞사람이 매긴 점수가 뒷사람 화면에 자기 것처럼 보인다.
+ * 회차 중간에 기기를 빌려주는 상황은 현장에서 충분히 일어난다.
+ */
+export const scoreKey = (judgeId: number, round: number, artworkId: number) =>
+  `${judgeId}:${round}:${artworkId}`;
 
 export async function saveBundle(b: Bundle) {
   await put(STORE_BUNDLE, bundleKey(b.round), b);
@@ -129,22 +139,23 @@ export async function dropOtherRounds(keep: number) {
 }
 
 export async function saveScore(s: LocalScore) {
-  await put(STORE_SCORES, scoreKey(s.round, s.artworkId), s);
+  await put(STORE_SCORES, scoreKey(s.judgeId, s.round, s.artworkId), s);
 }
 
-export async function loadScores(round: number): Promise<LocalScore[]> {
+export async function loadScores(judgeId: number, round: number): Promise<LocalScore[]> {
   const rows = await all<LocalScore>(STORE_SCORES);
-  return rows.filter((r) => r.round === round);
+  return rows.filter((r) => r.judgeId === judgeId && r.round === round);
 }
 
-export async function pendingScores(): Promise<LocalScore[]> {
+/** 전송이 남은 점수. 로그아웃한 심사위원 것도 남아 있으므로 전체를 본다. */
+export async function pendingScores(judgeId?: number): Promise<LocalScore[]> {
   const rows = await all<LocalScore>(STORE_SCORES);
-  return rows.filter((r) => !r.uploaded && r.isFinal);
+  return rows.filter((r) => !r.uploaded && r.isFinal && (judgeId == null || r.judgeId === judgeId));
 }
 
-export async function markUploaded(round: number, artworkIds: number[]) {
+export async function markUploaded(judgeId: number, round: number, artworkIds: number[]) {
   for (const id of artworkIds) {
-    const k = scoreKey(round, id);
+    const k = scoreKey(judgeId, round, id);
     const s = await get<LocalScore>(STORE_SCORES, k);
     if (s) await put(STORE_SCORES, k, { ...s, uploaded: true });
   }

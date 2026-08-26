@@ -8,7 +8,7 @@ const API = (import.meta as any).env?.VITE_API_BASE ?? '/api';
 
 export const getToken = () => get<string>(STORE_META, 'token');
 export const setToken = (t: string) => put(STORE_META, 'token', t);
-export const getJudge = () => get<{ name: string; round: number }>(STORE_META, 'judge');
+export const getJudge = () => get<{ id: number; name: string; round: number }>(STORE_META, 'judge');
 
 async function call(path: string, init: RequestInit = {}) {
   const token = await getToken();
@@ -32,8 +32,8 @@ export async function login(loginId: string, password: string) {
     body: JSON.stringify({ loginId, password }),
   });
   await setToken(r.token);
-  await put(STORE_META, 'judge', { name: r.name, round: r.round });
-  return r as { name: string; round: number };
+  await put(STORE_META, 'judge', { id: r.id, name: r.name, round: r.round });
+  return r as { id: number; name: string; round: number };
 }
 
 /**
@@ -77,10 +77,12 @@ export async function fetchBundle(onProgress?: (done: number, total: number) => 
  * 이 구분을 놓치면 오프라인에서 매긴 점수가 통째로 날아간다.
  */
 async function reconcile(b: Bundle) {
+  const judge = await getJudge();
+  if (!judge) return;
   const onServer = new Set(b.myScores.map((s) => s.artworkId));
-  for (const local of await loadScores(b.round)) {
+  for (const local of await loadScores(judge.id, b.round)) {
     if (local.uploaded && !onServer.has(local.artworkId)) {
-      await del(STORE_SCORES, scoreKey(b.round, local.artworkId));
+      await del(STORE_SCORES, scoreKey(judge.id, b.round, local.artworkId));
     }
   }
 }
@@ -103,7 +105,12 @@ export async function startJudging(startedAt: string) {
  * 나머지는 기기에 그대로 남아 다음 기회에 다시 올라간다.
  */
 export async function sync(): Promise<{ sent: number; left: number; error?: string }> {
-  const pending = await pendingScores();
+  const judge = await getJudge();
+  if (!judge) return { sent: 0, left: 0 };
+
+  // 지금 로그인한 심사위원 몫만 보낸다.
+  // 다른 심사위원이 남긴 미전송 점수는 그 사람이 다시 로그인할 때 올라간다.
+  const pending = await pendingScores(judge.id);
   if (!pending.length) return { sent: 0, left: 0 };
 
   const round = pending[0].round;
@@ -123,14 +130,38 @@ export async function sync(): Promise<{ sent: number; left: number; error?: stri
         })),
       }),
     });
-    await markUploaded(round, r.accepted ?? []);
-    const left = (await pendingScores()).length;
+    await markUploaded(judge.id, round, r.accepted ?? []);
+    const left = (await pendingScores(judge.id)).length;
     return { sent: (r.accepted ?? []).length, left };
   } catch (e: any) {
     // keepLocalData가 붙은 오류는 데이터를 버리라는 뜻이 아니다.
     // 재로그인이나 관리자 확인이 필요할 뿐 점수는 그대로 둔다.
     return { sent: 0, left: pending.length, error: e.message };
   }
+}
+
+/**
+ * 로그아웃.
+ *
+ * 지우는 것은 로그인 정보와 '심사 시작' 기록뿐이다.
+ * 점수와 회차 자료는 그대로 둔다.
+ *
+ * 이유가 둘 있다.
+ * 하나는 미전송 점수를 지우면 오프라인에서 매긴 것이 통째로 날아가기 때문이다 (v5 §4-6).
+ * 다른 하나는 심사위원 계정마다 점수가 따로 저장되어 있어
+ * 다시 로그인하면 본인 것만 정확히 되살아나기 때문이다.
+ *
+ * 그래서 태블릿 한 대로 여러 심사위원이 번갈아 써도 서로 섞이지 않는다.
+ */
+export async function logout() {
+  await del(STORE_META, 'token');
+  await del(STORE_META, 'judge');
+  await del(STORE_META, 'startedAt');
+}
+
+/** 로그아웃해도 안전한지 확인한다. 미전송 점수가 있으면 알린다. */
+export async function unsentCount(): Promise<number> {
+  return (await pendingScores()).length;
 }
 
 export async function isOnline(): Promise<boolean> {
