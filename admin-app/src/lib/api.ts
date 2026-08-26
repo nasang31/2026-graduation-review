@@ -1,4 +1,4 @@
-const API = import.meta.env.VITE_API_BASE ?? '/api';
+const API = (import.meta as any).env?.VITE_API_BASE ?? '/api';
 const TOKEN = 'admin-token';
 
 export const getToken = () => localStorage.getItem(TOKEN);
@@ -69,6 +69,17 @@ export type StudentRow = {
 };
 export const getSubmissions = (round: number) =>
   call(`/admin/submissions?round=${round}`) as Promise<{ round: number; students: StudentRow[] }>;
+export const addStudent = (studentNo: string, name: string) =>
+  call('/admin/students', { method: 'POST', body: JSON.stringify({ studentNo, name }) });
+
+export const deleteImpact = (studentNo: string) =>
+  call(`/admin/students/${studentNo}/impact`) as Promise<{
+    name: string; submissions: number; artworks: number; scores: number;
+  }>;
+
+export const deleteStudent = (studentNo: string, reason: string) =>
+  call(`/admin/students/${studentNo}`, { method: 'DELETE', body: JSON.stringify({ reason }) });
+
 export const unlockStudent = (studentNo: string, reason: string) =>
   call(`/admin/students/${studentNo}/unlock`, { method: 'POST', body: JSON.stringify({ reason }) });
 export const resetPassword = (studentNo: string) =>

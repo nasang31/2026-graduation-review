@@ -4,7 +4,7 @@ import {
   markUploaded, scoreKey,
 } from './store';
 
-const API = import.meta.env.VITE_API_BASE ?? '/api';
+const API = (import.meta as any).env?.VITE_API_BASE ?? '/api';
 
 export const getToken = () => get<string>(STORE_META, 'token');
 export const setToken = (t: string) => put(STORE_META, 'token', t);

@@ -1,4 +1,4 @@
-const API = import.meta.env.VITE_API_BASE ?? '/api';
+const API = (import.meta as any).env?.VITE_API_BASE ?? '/api';
 
 const TOKEN = 'student-token';
 export const getToken = () => localStorage.getItem(TOKEN);

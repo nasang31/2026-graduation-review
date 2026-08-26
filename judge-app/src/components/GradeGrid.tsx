@@ -26,6 +26,7 @@ export default function GradeGrid({
         {GRADES.map((g) => (
           <button
             key={g}
+            type="button"
             className="grade"
             data-fail={g === 'F'}
             aria-pressed={selected === g}

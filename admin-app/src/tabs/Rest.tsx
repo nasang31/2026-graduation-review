@@ -14,6 +14,9 @@ export function Students({ onError }: { onError: (m: string) => void }) {
   const [filter, setFilter] = useState<'all' | 'no' | 'short'>('all');
   const [unlock, setUnlock] = useState<api.StudentRow | null>(null);
   const [reason, setReason] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState({ studentNo: '', name: '' });
+  const [remove, setRemove] = useState<{ row: api.StudentRow; impact: any } | null>(null);
 
   const load = useCallback(async (r: number) => {
     try { const d = await api.getSubmissions(r); setRows(d.students); setRound(r); }
@@ -71,13 +74,79 @@ export function Students({ onError }: { onError: (m: string) => void }) {
                   <button className="mini" onClick={() => { setReason(''); setUnlock(r); }}>제출 열기</button>{' '}
                   <button className="mini" onClick={async () => {
                     await api.resetPassword(r.studentNo); await load(round);
-                  }}>비번 초기화</button>
+                  }}>비번 초기화</button>{' '}
+                  <button className="mini warn" onClick={async () => {
+                    try {
+                      setReason('');
+                      setRemove({ row: r, impact: await api.deleteImpact(r.studentNo) });
+                    } catch (e: any) { onError(e.message); }
+                  }}>삭제</button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      <div style={{ marginTop: 14 }}>
+        <button className="mini hot" onClick={() => { setForm({ studentNo: '', name: '' }); setAdding(true); }}>
+          학생 추가
+        </button>
+      </div>
+
+      {adding && (
+        <Modal onClose={() => setAdding(false)}>
+          <h3>학생 추가</h3>
+          <p>계정이 함께 만들어집니다. 초기 비밀번호는 학번이고 첫 로그인에서 변경을 요구합니다.</p>
+          <label className="lab">학번</label>
+          <input type="text" inputMode="numeric" style={{ width: '100%', marginBottom: 12 }}
+                 value={form.studentNo}
+                 onChange={(e) => setForm({ ...form, studentNo: e.target.value.replace(/[^0-9]/g, '') })} />
+          <label className="lab">이름</label>
+          <input type="text" style={{ width: '100%' }} value={form.name}
+                 onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <div className="row">
+            <button className="mini" onClick={() => setAdding(false)}>취소</button>
+            <button className="mini hot" disabled={form.studentNo.length < 6 || !form.name.trim()}
+                    onClick={async () => {
+                      try {
+                        await api.addStudent(form.studentNo, form.name.trim());
+                        setAdding(false); await load(round);
+                      } catch (e: any) { onError(e.message); }
+                    }}>추가</button>
+          </div>
+        </Modal>
+      )}
+
+      {remove && (
+        <Modal onClose={() => setRemove(null)}>
+          <h3>{remove.row.name} 학생을 명단에서 지웁니다</h3>
+          <p>되돌릴 수 없습니다. 아래 자료가 함께 사라집니다.</p>
+          <ul>
+            <li>제출 기록 {remove.impact.submissions}건</li>
+            <li>제출한 작품 {remove.impact.artworks}개</li>
+            <li><b>매겨진 점수 {remove.impact.scores}건</b></li>
+          </ul>
+          {remove.impact.scores > 0 && (
+            <div className="note" data-tone="bad">
+              이미 심사가 진행된 학생입니다. 점수까지 사라지므로 정말 명단에서 빼야 하는 경우에만 지우세요.
+            </div>
+          )}
+          <label className="lab">사유 <span style={{ color: 'var(--danger)' }}>필수</span></label>
+          <textarea value={reason} onChange={(e) => setReason(e.target.value)}
+                    placeholder="예: 2026-2학기 자퇴" />
+          <div className="row">
+            <button className="mini" onClick={() => setRemove(null)}>취소</button>
+            <button className="mini warn" disabled={!reason.trim()}
+                    onClick={async () => {
+                      try {
+                        await api.deleteStudent(remove.row.studentNo, reason.trim());
+                        setRemove(null); await load(round);
+                      } catch (e: any) { onError(e.message); }
+                    }}>명단에서 지우기</button>
+          </div>
+        </Modal>
+      )}
 
       {unlock && (
         <Modal onClose={() => setUnlock(null)}>

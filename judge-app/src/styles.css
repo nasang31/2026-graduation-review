@@ -23,7 +23,7 @@
   --fail: #c4544a;
   --ok: #7aa88f;
 
-  --fs: 14px;
+  --fs: 15px;
   --pad: 16px;
 
   color-scheme: dark;
@@ -32,6 +32,14 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
 html, body, #root { height: 100%; margin: 0; }
+
+/*
+  태블릿에서는 글자를 키운다.
+  14px는 화면으로 볼 때는 충분해 보이지만 태블릿을 손에 들고
+  팔 길이만큼 떨어뜨리면 작다. 실기기에서 확인한 결과다.
+*/
+@media (min-width: 760px) { :root { --fs: 17px; } }
+@media (min-width: 1000px) { :root { --fs: 18px; } }
 
 body {
   background: var(--ink);
@@ -247,7 +255,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brass); out
 }
 
 .grade {
-  min-height: 64px;
+  min-height: 68px;
+  touch-action: manipulation;   /* iOS 더블탭 확대 대기 없이 즉시 반응 */
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--raise);
@@ -264,14 +273,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--brass); out
 .confirm {
   width: 100%;
   margin-top: 8px;
-  min-height: 56px;
+  min-height: 60px;
+  touch-action: manipulation;
   border-radius: 10px;
   font-size: 1.05em;
   font-weight: 650;
   background: var(--brass);
   color: #17130a;
 }
-.confirm:disabled { background: var(--raise); color: var(--muted); }
+.confirm[data-mode="idle"] { background: var(--raise); color: var(--muted); border: 1px solid var(--line); }
 .confirm[data-mode="edit"] { background: transparent; border: 1px solid var(--muted); color: var(--paper); }
 
 .save-state { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 0.82em; }

@@ -383,6 +383,88 @@ r.post('/score/:artworkId/:judgeId/reset', async (req, res) => {
   res.json({ ok: true, removed: existing.grade });
 });
 
+/**
+ * 학생 추가.
+ * 계정과 제출 껍데기를 함께 만든다. 학생이 로그인하면 바로 빈 폼이 열린다.
+ * 초기 비밀번호는 학번이며 첫 로그인에서 변경을 강제한다.
+ */
+r.post('/students', async (req, res) => {
+  const body = z.object({
+    studentNo: z.string().regex(/^\d{6,10}$/, '학번은 숫자 6~10자리입니다.'),
+    name: z.string().min(1, '이름을 입력해 주세요.'),
+  }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: body.error.issues[0].message });
+
+  const dup = await one('SELECT 1 FROM student WHERE student_no = $1', [body.data.studentNo]);
+  if (dup) return res.status(409).json({ error: '이미 등록된 학번입니다.' });
+
+  try {
+    const id = await tx(async (c) => {
+      const { rows } = await c.query(
+        'INSERT INTO student (student_no, name, pw_hash) VALUES ($1,$2,$3) RETURNING id',
+        [body.data.studentNo, body.data.name, await hash(body.data.studentNo)]
+      );
+      const sid = rows[0].id as number;
+      // 열려 있는 회차까지의 제출 껍데기를 만들어 둔다.
+      await c.query(
+        `INSERT INTO submission (student_id, round)
+         SELECT $1, r.round FROM round_state r
+         WHERE r.round <= (SELECT current_round FROM system_state WHERE id = TRUE)
+         ON CONFLICT (student_id, round) DO NOTHING`, [sid]);
+      await c.query(
+        `INSERT INTO artwork (submission_id, seq)
+         SELECT s.id, g.seq FROM submission s CROSS JOIN (VALUES (1),(2),(3)) g(seq)
+         WHERE s.student_id = $1 ON CONFLICT (submission_id, seq) DO NOTHING`, [sid]);
+      await log(c, 'add_student', body.data.studentNo, null);
+      return sid;
+    });
+    res.json({ ok: true, id });
+  } catch (e: any) {
+    res.status(400).json({ error: e.message ?? '학생 등록에 실패했습니다.' });
+  }
+});
+
+/**
+ * 학생 삭제. 자퇴·제적 등으로 명단에서 빼야 할 때 쓴다.
+ *
+ * 제출물과 점수가 함께 사라진다. 되돌릴 수 없다.
+ * 그래서 무엇이 지워지는지 먼저 세어 확인 창에 보여주고,
+ * 사유를 받은 뒤에야 실행한다. 확인 없이 지우는 경로를 두지 않는다.
+ */
+r.get('/students/:studentNo/impact', async (req, res) => {
+  const s = await one<{ id: number; name: string }>(
+    'SELECT id, name FROM student WHERE student_no = $1', [req.params.studentNo]);
+  if (!s) return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
+
+  const counts = await one(`
+    SELECT
+      (SELECT count(*)::int FROM submission WHERE student_id = $1)                    AS "submissions",
+      (SELECT count(*)::int FROM artwork a JOIN submission s ON s.id = a.submission_id
+        WHERE s.student_id = $1 AND a.is_present)                                     AS "artworks",
+      (SELECT count(*)::int FROM score sc JOIN artwork a ON a.id = sc.artwork_id
+        JOIN submission s ON s.id = a.submission_id WHERE s.student_id = $1)          AS "scores"
+  `, [s.id]);
+
+  res.json({ name: s.name, ...counts });
+});
+
+r.delete('/students/:studentNo', async (req, res) => {
+  const body = z.object({ reason: z.string().min(1, '사유는 필수입니다.') }).safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: body.error.issues[0].message });
+
+  const s = await one<{ id: number; name: string }>(
+    'SELECT id, name FROM student WHERE student_no = $1', [req.params.studentNo]);
+  if (!s) return res.status(404).json({ error: '학생을 찾을 수 없습니다.' });
+
+  await tx(async (c) => {
+    // 지워지기 전에 무엇이 있었는지 기록에 남긴다.
+    await log(c, 'delete_student', `${req.params.studentNo} ${s.name}`, body.data.reason);
+    await c.query('DELETE FROM student WHERE id = $1', [s.id]);
+  });
+
+  res.json({ ok: true, removed: s.name });
+});
+
 r.get('/score-history', async (_req, res) => {
   const rows = await query(`
     SELECT h.id, h.old_grade AS "oldGrade", h.new_grade AS "newGrade",

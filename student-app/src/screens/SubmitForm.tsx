@@ -250,7 +250,14 @@ export default function SubmitForm({ name, onLogout }: { name: string; onLogout:
         </div>
 
         <section className="section" style={{ marginTop: 0 }}>
+          {/*
+            key를 붙여 탭마다 새 컴포넌트로 만든다.
+            이것이 없으면 React가 같은 컴포넌트를 재사용해
+            작품1에서 고른 사진의 미리보기가 작품2·3에도 그대로 남는다.
+            서버에는 작품별로 따로 저장되지만 화면만 잘못 보이던 문제다.
+          */}
           <ArtworkForm
+            key={tab}
             seq={tab + 1}
             value={artworks[tab]}
             locked={readOnly}

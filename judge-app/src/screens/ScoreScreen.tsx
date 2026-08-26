@@ -47,6 +47,7 @@ export default function ScoreScreen({
    */
   const [editing, setEditing] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [hint, setHint] = useState(false);
   const [leaveTo, setLeaveTo] = useState<null | (() => void)>(null);
 
   // 학생이 바뀌면 제출된 첫 작품으로. 회전으로는 초기화되지 않는다.
@@ -193,19 +194,27 @@ export default function ScoreScreen({
           selected={pick ?? (saved?.grade as Grade) ?? null}
           locked={locked}
           held={held}
-          onSelect={(g) => setPick(g)}
+          onSelect={(g) => { setPick(g); setHint(false); }}
         />
 
+        {/*
+          비활성 버튼을 두지 않는다.
+          눌러도 아무 반응이 없으면 손이 닿았는지조차 알 수 없다.
+          현장에서 이것이 곧 '고장난 화면'으로 읽힌다.
+          선택이 없으면 눌렸다는 표시와 함께 무엇을 해야 하는지 알린다.
+        */}
         <button
           className="confirm"
-          data-mode={locked ? 'edit' : 'save'}
-          disabled={!artwork || (!held && !locked)}
+          type="button"
+          data-mode={locked ? 'edit' : pick ? 'save' : 'idle'}
           onClick={() => {
-            if (locked) { setEditing(true); setPick((saved?.grade as Grade) ?? null); }
-            else confirm();
+            if (!artwork) return;
+            if (locked) { setEditing(true); setPick((saved?.grade as Grade) ?? null); return; }
+            if (!pick) { setHint(true); setTimeout(() => setHint(false), 1800); return; }
+            confirm();
           }}
         >
-          {locked ? '수정' : pick ? `${pick} 확정` : '등급을 선택하세요'}
+          {locked ? '수정' : pick ? `${pick} 확정` : hint ? '위에서 등급을 먼저 누르세요' : '등급을 선택하세요'}
         </button>
 
         <div className="save-state">
