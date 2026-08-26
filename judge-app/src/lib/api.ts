@@ -5,7 +5,6 @@ import {
 } from './store';
 
 const API = import.meta.env.VITE_API_BASE ?? '/api';
-const IMAGE_BASE = import.meta.env.VITE_IMAGE_BASE ?? '';
 
 export const getToken = () => get<string>(STORE_META, 'token');
 export const setToken = (t: string) => put(STORE_META, 'token', t);
@@ -54,7 +53,8 @@ export async function fetchBundle(onProgress?: (done: number, total: number) => 
   for (const p of paths) {
     try {
       if (!(await get<Blob>(STORE_IMAGES, p))) {
-        const res = await fetch(IMAGE_BASE + p);
+        // 서버가 완성된 공개 주소를 내려준다. 여기서 조립하지 않는다.
+        const res = await fetch(p);
         if (res.ok) await put(STORE_IMAGES, p, await res.blob());
       }
     } catch {

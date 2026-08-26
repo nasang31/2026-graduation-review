@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, one, tx, currentRound, roundState } from '../db';
 import { auth, requireCurrentRound } from '../auth';
+import { publicUrl } from '../storage';
 
 const r = Router();
 r.use(auth('judge'), requireCurrentRound);
@@ -74,6 +75,11 @@ r.get('/bundle', async (req, res) => {
       SET last_fetch_at = now(),
           pwa_installed = judge_session.pwa_installed OR EXCLUDED.pwa_installed
   `, [judgeId, round, req.header('X-Display-Mode') === 'standalone']);
+
+  // 이미지는 완성된 공개 주소로 내려준다. 프런트엔드가 주소를 조립하지 않는다.
+  for (const s of students as any[]) {
+    for (const a of s.artworks) a.imagePath = publicUrl(a.imagePath);
+  }
 
   res.json({
     round,

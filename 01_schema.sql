@@ -366,3 +366,39 @@ FROM judge j
 JOIN judge_round jr ON jr.judge_id = j.id;
 
 COMMIT;
+
+-- ============================================================
+-- 7. 외부 접근 차단
+-- ============================================================
+-- Supabase는 프로젝트 URL과 anon 키만 있으면 REST API로 표에 접근하게 열어둔다.
+-- anon 키는 프런트엔드 코드에 들어가므로 사실상 공개된 값이다.
+-- RLS를 켜지 않으면 학번·이름·비밀번호 해시·점수가 전부 밖에서 읽히고 지워진다.
+--
+-- 이 시스템은 REST API를 쓰지 않는다. 백엔드가 postgres 사용자로 직접 연결하며
+-- 표의 소유자라 RLS를 우회한다. 그래서 정책을 하나도 만들지 않는다.
+-- RLS가 켜져 있고 정책이 없으면 API로는 아무것도 할 수 없다.
+-- 필요한 상태가 정확히 그것이다.
+
+BEGIN;
+
+DO $$
+DECLARE t RECORD;
+BEGIN
+    FOR t IN
+        SELECT c.relname FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
+    LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t.relname);
+    END LOOP;
+END $$;
+
+-- 권한 자체를 거두면 표가 API 목록에도 나타나지 않는다.
+REVOKE ALL ON ALL TABLES    IN SCHEMA public FROM anon, authenticated;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM anon, authenticated;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES    FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+
+COMMIT;

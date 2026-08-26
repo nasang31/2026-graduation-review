@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import multer from 'multer';
 import sharp from 'sharp';
-import { createClient } from '@supabase/supabase-js';
+import { upload as uploadToStorage } from '../storage';
 import { query, one, tx, currentRound, roundState } from '../db';
 import { auth } from '../auth';
 
@@ -10,11 +10,6 @@ const r = Router();
 r.use(auth('student'));
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
-
-const storage = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_KEY || ''
-).storage.from(process.env.SUPABASE_BUCKET || 'artwork');
 
 /** 제출 가능 여부. 마감됐으면 관리자가 개별로 열어준 경우에만 통과한다. */
 async function editable(studentId: number, round: number) {
@@ -152,8 +147,11 @@ r.post('/submission/artwork/:seq/image', upload.single('image'), async (req, res
   );
   const path = `r${round}/${student!.student_no}_${seq}.webp`;
 
-  const { error } = await storage.upload(path, webp, { contentType: 'image/webp', upsert: true });
-  if (error) return res.status(500).json({ error: '이미지 저장에 실패했습니다. 다시 시도해 주세요.' });
+  try {
+    await uploadToStorage(path, webp, 'image/webp');
+  } catch (e: any) {
+    return res.status(500).json({ error: e.message ?? '이미지 저장에 실패했습니다. 다시 시도해 주세요.' });
+  }
 
   await query(
     `INSERT INTO artwork (submission_id, seq, image_path) VALUES ($1,$2,$3)
