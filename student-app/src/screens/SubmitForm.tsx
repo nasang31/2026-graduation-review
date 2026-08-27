@@ -8,7 +8,7 @@ import ArtworkForm from '../components/ArtworkForm';
 const blank = (seq: number): Artwork => ({
   seq, title: null, field: null, overview: null, keywords: [null, null, null, null, null],
   content: null, sizeW: null, sizeH: null, sizeD: null, material: null,
-  imagePath: null, isPresent: false,
+  imagePath: null, imageUrl: null, isPresent: false,
 });
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';

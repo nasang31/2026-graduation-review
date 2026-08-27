@@ -17,6 +17,8 @@ export type Artwork = {
   sizeD: number | null;
   material: string | null;
   imagePath: string | null;
+  /** 서버가 완성해 내려주는 공개 주소. 이미 올린 사진을 다시 보여줄 때 쓴다. */
+  imageUrl: string | null;
   isPresent: boolean;
 };
 
@@ -77,7 +79,7 @@ export async function uploadImage(seq: number, file: File) {
   const fd = new FormData();
   fd.append('image', file);
   return call(`/student/submission/artwork/${seq}/image`, { method: 'POST', body: fd }) as
-    Promise<{ imagePath: string; bytes: number }>;
+    Promise<{ imagePath: string; imageUrl: string | null; bytes: number }>;
 }
 
 /**

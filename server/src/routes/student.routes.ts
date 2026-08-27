@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import multer from 'multer';
 import sharp from 'sharp';
-import { upload as uploadToStorage } from '../storage';
+import { upload as uploadToStorage, publicUrl } from '../storage';
 import { query, one, tx, currentRound, roundState } from '../db';
 import { auth } from '../auth';
 
@@ -56,6 +56,17 @@ r.get('/submission', async (req, res) => {
     WHERE sub.student_id = $1 AND sub.round = $2
     GROUP BY sub.id
   `, [req.user!.id, round]);
+
+  /**
+   * 이미 올린 사진을 학생이 다시 볼 수 있게 완성된 주소로 내려준다.
+   *
+   * 이것이 없으면 제출 후 다시 들어왔을 때 무슨 사진을 올렸는지 알 수 없다.
+   * 방금 고른 파일은 브라우저가 기억하지만 화면을 새로 열면 사라진다.
+   * 수정하러 들어온 학생이 가장 먼저 확인하고 싶은 것이 이 사진이다.
+   */
+  if (sub) {
+    for (const a of (sub as any).artworks) a.imageUrl = publicUrl(a.imagePath);
+  }
 
   res.json({
     round,
@@ -159,7 +170,7 @@ r.post('/submission/artwork/:seq/image', upload.single('image'), async (req, res
     [chk.sub.id, seq, path]
   );
 
-  res.json({ ok: true, imagePath: path, bytes: webp.length });
+  res.json({ ok: true, imagePath: path, imageUrl: publicUrl(path), bytes: webp.length });
 });
 
 /**

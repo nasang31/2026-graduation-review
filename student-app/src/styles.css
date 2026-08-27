@@ -197,6 +197,12 @@ input:disabled, textarea:disabled { background: #f4f2ed; color: var(--muted); }
   border: 1px solid var(--line); border-radius: var(--radius); background: #f0eee9;
 }
 .preview .meta { font-size: 13px; color: var(--muted); }
+.preview-fallback {
+  width: 220px; height: 165px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  display: grid; place-items: center;
+  color: var(--muted); font-size: 13px; background: #f0eee9;
+}
 
 /* ============================================================
    하단 고정 바

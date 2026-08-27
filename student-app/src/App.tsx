@@ -53,7 +53,12 @@ export default function App() {
         )}
 
         {view === 'password' && (
-          <PasswordSetup notice={notice} onDone={() => { setNotice(null); setView('form'); }} onError={setNotice} />
+          <PasswordSetup
+            notice={notice}
+            onDone={() => { setNotice(null); setView('form'); }}
+            onSkip={() => { setNotice(null); setView('form'); }}
+            onError={setNotice}
+          />
         )}
 
         {view === 'form' && (
@@ -105,12 +110,15 @@ function Login({ notice, onDone, onError }: {
 }
 
 /**
- * 최초 로그인 시 비밀번호를 반드시 바꾼다. 건너뛰기가 없다.
- * 학번은 학과 안에서 사실상 공개된 값이라 초기값을 두면
- * 다른 학생이 남의 제출물을 열어 고칠 수 있다.
+ * 최초 로그인 시 비밀번호 변경을 권한다. 막지는 않는다.
+ *
+ * 학번은 학과 안에서 사실상 공개된 값이라 바꾸는 편이 안전하다.
+ * 다만 제출 마감을 앞두고 급히 들어온 학생을 여기서 세우면
+ * 비밀번호를 새로 정하고 외우는 일이 제출보다 앞서게 된다.
+ * 위험을 알리고 선택은 학생에게 맡긴다.
  */
-function PasswordSetup({ notice, onDone, onError }: {
-  notice: string | null; onDone: () => void; onError: (m: string) => void;
+function PasswordSetup({ notice, onDone, onSkip, onError }: {
+  notice: string | null; onDone: () => void; onSkip: () => void; onError: (m: string) => void;
 }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -130,8 +138,8 @@ function PasswordSetup({ notice, onDone, onError }: {
   return (
     <div className="center">
       <div className="card">
-        <h1>비밀번호를 바꿔 주세요</h1>
-        <p>학번을 그대로 두면 다른 사람이 내 제출물을 열 수 있습니다.</p>
+        <h1>비밀번호를 바꾸시겠습니까</h1>
+        <p>지금 비밀번호는 학번입니다. 그대로 두면 다른 사람이 내 제출물을 열어 고칠 수 있습니다.</p>
         {notice && <div className="err">{notice}</div>}
 
         <label htmlFor="cur">지금 비밀번호</label>
@@ -153,6 +161,18 @@ function PasswordSetup({ notice, onDone, onError }: {
         <button className="primary" disabled={busy || !ok} onClick={go}>
           {busy ? '바꾸는 중' : '바꾸고 시작하기'}
         </button>
+
+        <button
+          onClick={onSkip}
+          style={{
+            display: 'block', width: '100%', marginTop: 12, padding: 10,
+            color: 'var(--muted)', fontSize: 13, textDecoration: 'underline',
+          }}>
+          나중에 하기
+        </button>
+        <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--faint)', textAlign: 'center' }}>
+          로그인할 때마다 다시 물어봅니다.
+        </p>
       </div>
     </div>
   );

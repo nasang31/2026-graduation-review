@@ -14,11 +14,19 @@ type Props = {
 
 export default function ArtworkForm({ seq, value, locked, required, carried, onChange }: Props) {
   const file = useRef<HTMLInputElement>(null);
+  /**
+   * 화면에 보여줄 사진.
+   *
+   * 방금 고른 파일이 있으면 그것을, 없으면 서버에 저장된 것을 쓴다.
+   * 서버 주소를 함께 두지 않으면 제출 후 다시 들어왔을 때
+   * 무슨 사진을 올렸는지 알 수 없다. 수정하러 온 학생이 가장 먼저 볼 것이다.
+   */
   const [preview, setPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const k = (name: string) => `${seq}.${name}`;
+  const shown = preview ?? value.imageUrl ?? null;
 
   async function pickImage(f: File | undefined) {
     if (!f) return;
@@ -27,7 +35,7 @@ export default function ArtworkForm({ seq, value, locked, required, carried, onC
     try {
       const r = await uploadImage(seq, f);
       setPreview(URL.createObjectURL(f));
-      onChange({ imagePath: r.imagePath });
+      onChange({ imagePath: r.imagePath, imageUrl: r.imageUrl });
     } catch (e: any) {
       setUploadError(e.message);
     } finally {
@@ -133,13 +141,9 @@ export default function ArtworkForm({ seq, value, locked, required, carried, onC
 
         {value.imagePath || preview ? (
           <div className="preview">
-            {preview
-              ? <img src={preview} alt="올린 대표 이미지" />
-              : <div style={{ width: 220, height: 165, border: '1px solid var(--line)',
-                              borderRadius: 8, display: 'grid', placeItems: 'center',
-                              color: 'var(--muted)', fontSize: 13, background: '#f0eee9' }}>
-                  올린 이미지 있음
-                </div>}
+            {shown
+              ? <img src={shown} alt="올린 대표 이미지" />
+              : <div className="preview-fallback">사진을 불러오는 중</div>}
             <div className="meta">
               <p style={{ margin: '0 0 10px' }}>
                 올릴 때 긴 변 1000px으로 줄여 저장합니다.<br />
