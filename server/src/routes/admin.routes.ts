@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { query, one, tx, currentRound, roundState } from '../db';
 import { auth, hash } from '../auth';
 import { publicUrl } from '../storage';
+import { buildSheets } from '../sheets';
 
 const r = Router();
 r.use(auth('admin'));
@@ -875,6 +876,46 @@ r.get('/export/nominations', async (req, res) => {
     ['학번', '이름', '추천 수', '추천한 심사위원', `${round}차 점수`],
     ...rows.map((x: any) => [x.student_no, x.name, x.cnt, x.by, x.score]),
   ]);
+});
+
+/**
+ * 종이 심사서.
+ *
+ * 태블릿이 죽거나 배터리가 나갔을 때의 대비책이다.
+ * 심사 순서대로 나오고 화면과 같은 항목을 같은 순서로 싣는다.
+ * 심사위원이 종이와 화면을 오가며 다른 것을 보게 하면 안 된다.
+ */
+r.get('/print/sheets', async (req, res) => {
+  const round = Number(req.query.round) || await currentRound();
+
+  const grades = await query<{ grade: string }>(
+    'SELECT grade FROM grade_scale ORDER BY sort_order');
+
+  const rows = await query(`
+    SELECT s.display_order AS "order",
+           st.student_no    AS "studentNo",
+           st.name,
+           s.source_title   AS "sourceTitle",
+           s.source_author  AS "sourceAuthor",
+           COALESCE(
+             json_agg(json_build_object(
+               'seq', a.seq, 'isPresent', a.is_present, 'title', a.title,
+               'field', a.field, 'overview', a.overview, 'imagePath', a.image_path
+             ) ORDER BY a.seq) FILTER (WHERE a.id IS NOT NULL), '[]'
+           ) AS artworks
+    FROM student st
+    JOIN submission s ON s.student_id = st.id AND s.round = $1
+    LEFT JOIN artwork a ON a.submission_id = s.id
+    GROUP BY st.id, st.student_no, st.name, s.display_order, s.source_title, s.source_author
+    ORDER BY s.display_order NULLS LAST, st.student_no
+  `, [round]);
+
+  for (const r0 of rows as any[]) {
+    for (const a of r0.artworks) a.imageUrl = publicUrl(a.imagePath);
+  }
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(buildSheets(round, rows as any, grades.map((g) => g.grade)));
 });
 
 r.get('/score-history', async (_req, res) => {

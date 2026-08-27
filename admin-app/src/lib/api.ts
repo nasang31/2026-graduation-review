@@ -174,6 +174,26 @@ export const resetStatus = () => call('/admin/reset/status') as Promise<{ enable
 export const resetAll = (keepSubmissions: boolean) =>
   call('/admin/reset', { method: 'POST', body: JSON.stringify({ confirm: '초기화', keepSubmissions }) });
 
+/**
+ * 종이 심사서를 새 창으로 연다.
+ *
+ * 주소를 그냥 열면 토큰이 실리지 않아 401이 난다.
+ * 내용을 받아서 창에 직접 써 넣는다.
+ */
+export async function openSheets(round: number) {
+  const res = await fetch(`${API}/admin/print/sheets?round=${round}`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  if (!res.ok) throw new Error('심사서를 만들지 못했습니다.');
+  const html = await res.text();
+
+  const w = window.open('', '_blank');
+  if (!w) throw new Error('팝업이 차단되었습니다. 브라우저 주소창의 차단 표시를 눌러 허용해 주세요.');
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+}
+
 export const getNominations = (round: number) =>
   call(`/admin/nominations?round=${round}`) as Promise<{
     round: number;

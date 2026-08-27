@@ -72,6 +72,10 @@ export default function Order({ onError }: { onError: (m: string) => void }) {
         <button className="mini hot" disabled={busy || saved || dup.length > 0} onClick={save}>
           {busy ? '저장 중' : '순서 저장'}
         </button>
+        <button className="mini" onClick={async () => {
+          if (!saved && !confirm('저장하지 않은 순서는 반영되지 않습니다. 그대로 인쇄할까요?')) return;
+          try { await api.openSheets(round); } catch (e: any) { onError(e.message); }
+        }}>종이 심사서 인쇄</button>
       </div>
 
       {dup.length > 0 && (
@@ -125,6 +129,8 @@ export default function Order({ onError }: { onError: (m: string) => void }) {
 
       <p className="sub" style={{ marginTop: 12 }}>
         {assigned}명에게 번호가 매겨져 있습니다. 전체 {rows.length}명.
+        종이 심사서는 이 순서대로 인쇄되며 학생 1명당 1장입니다.
+        심사위원 수만큼 부수를 뽑으세요.
       </p>
     </div>
   );
