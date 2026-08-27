@@ -1,10 +1,10 @@
-import { Router } from 'express';
+import { safeRouter } from '../safe';
 import { z } from 'zod';
 import { query, one, tx, currentRound, roundState } from '../db';
 import { auth, requireCurrentRound } from '../auth';
 import { publicUrl } from '../storage';
 
-const r = Router();
+const r = safeRouter();
 r.use(auth('judge'), requireCurrentRound);
 
 /**
@@ -167,6 +167,33 @@ r.post('/sync', async (req, res) => {
     });
   }
 
+  /**
+   * 이 회차에 채점할 수 있는 작품인지 먼저 확인한다.
+   *
+   * 점수의 회차를 '지금 열린 차수'에서 가져오면 안 된다.
+   * 1차 작품에 매긴 점수가 2차 점수로 저장되어 두 회차 집계가 동시에 틀어진다.
+   * 회차가 넘어간 뒤 옛 기기가 뒤늦게 점수를 보내면 실제로 그렇게 된다.
+   *
+   * 작품이 어느 회차의 것인지는 작품 자신이 안다. 그것과 맞지 않으면 받지 않는다.
+   */
+  const allowed = new Set(
+    (await query<{ id: number }>(`
+      SELECT a.id FROM artwork a
+      JOIN submission s ON s.id = a.submission_id
+      WHERE s.round = $1
+    `, [round])).map((x) => x.id)
+  );
+
+  const outOfRound = parsed.data.scores.filter((s) => !allowed.has(s.artworkId));
+  if (outOfRound.length === parsed.data.scores.length && outOfRound.length > 0) {
+    // 통째로 다른 회차 것이면 회차가 바뀐 뒤 옛 자료로 보낸 경우다.
+    return res.status(409).json({
+      error: `${round}차 자료가 아닙니다. 화면을 새로 열어 자료를 다시 받아 주세요.`,
+      code: 'ROUND_MISMATCH',
+      keepLocalData: true,
+    });
+  }
+
   const result = await tx(async (c) => {
     if (parsed.data.startedAt) {
       await c.query(`
@@ -188,6 +215,10 @@ r.post('/sync', async (req, res) => {
     let noms = 0;
 
     for (const s of parsed.data.scores) {
+      if (!allowed.has(s.artworkId)) {
+        rejected.push({ artworkId: s.artworkId, reason: `${round}차 작품이 아닙니다.` });
+        continue;
+      }
       try {
         await c.query(`
           INSERT INTO score (artwork_id, judge_id, round, grade, is_final, entry_type, saved_at, synced_at)

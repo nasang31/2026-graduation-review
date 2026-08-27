@@ -1,11 +1,11 @@
-import { Router } from 'express';
+import { safeRouter } from '../safe';
 import { z } from 'zod';
 import { query, one, tx, currentRound, roundState } from '../db';
 import { auth, hash } from '../auth';
 import { publicUrl } from '../storage';
 import { buildSheets } from '../sheets';
 
-const r = Router();
+const r = safeRouter();
 r.use(auth('admin'));
 
 const log = (c: any, action: string, target: string | null, reason: string | null) =>
@@ -264,20 +264,30 @@ r.post('/score', async (req, res) => {
   if (!round) return res.status(404).json({ error: '작품을 찾을 수 없습니다.' });
 
   const d = body.data;
-  await tx(async (c) => {
-    await c.query(`
-      INSERT INTO score (artwork_id, judge_id, round, grade, is_final,
-                         entry_type, entered_by, reason, saved_at, synced_at)
-      VALUES ($1,$2,$3,$4,TRUE,$5,'관리자',$6, now(), now())
-      ON CONFLICT (artwork_id, judge_id) DO UPDATE
-        SET grade = EXCLUDED.grade, is_final = TRUE,
-            entry_type = EXCLUDED.entry_type, entered_by = '관리자',
-            reason = EXCLUDED.reason, saved_at = now(), synced_at = now()
-    `, [d.artworkId, d.judgeId, round.round, d.grade, d.entryType, d.reason]);
-    await log(c, 'manual_score', `artwork:${d.artworkId}/judge:${d.judgeId}`, d.reason);
-  });
-
-  res.json({ ok: true });
+  try {
+    await tx(async (c) => {
+      await c.query(`
+        INSERT INTO score (artwork_id, judge_id, round, grade, is_final,
+                           entry_type, entered_by, reason, saved_at, synced_at)
+        VALUES ($1,$2,$3,$4,TRUE,$5,'관리자',$6, now(), now())
+        ON CONFLICT (artwork_id, judge_id) DO UPDATE
+          SET grade = EXCLUDED.grade, is_final = TRUE,
+              entry_type = EXCLUDED.entry_type, entered_by = '관리자',
+              reason = EXCLUDED.reason, saved_at = now(), synced_at = now()
+      `, [d.artworkId, d.judgeId, round.round, d.grade, d.entryType, d.reason]);
+      await log(c, 'manual_score', `artwork:${d.artworkId}/judge:${d.judgeId}`, d.reason);
+    });
+    res.json({ ok: true });
+  } catch (e: any) {
+    // 데이터베이스 규칙 위반(P0001)은 사람이 읽을 수 있는 한국어 문장이라 그대로 쓴다.
+    // 그 밖의 제약 위반은 영어 원문이 나가므로 사람 말로 바꾼다.
+    if (e?.code === '23503') {
+      return res.status(400).json({ error: '해당 심사위원 또는 작품을 찾을 수 없습니다.' });
+    }
+    res.status(400).json({
+      error: e?.code === 'P0001' ? e.message : '점수를 저장하지 못했습니다.',
+    });
+  }
 });
 
 /**

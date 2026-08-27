@@ -115,7 +115,36 @@ app.use((_req, res) => res.status(404).json({ error: '요청한 주소를 찾을
 
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('[error]', err);
+
+  // 데이터베이스가 규칙 위반을 알린 경우(P0001)는 사람이 읽을 수 있는 문장이다.
+  // 그대로 전달해야 관리자가 무엇이 잘못됐는지 안다.
+  if (err?.code === 'P0001' && err?.message) {
+    return res.status(400).json({ error: err.message });
+  }
+  if (err?.code === '23505') {
+    return res.status(409).json({ error: '이미 등록된 값입니다.' });
+  }
+  if (err?.code === '23503') {
+    return res.status(400).json({ error: '연결된 자료를 찾을 수 없습니다.' });
+  }
   res.status(500).json({ error: '서버에서 문제가 발생했습니다.' });
+});
+
+/**
+ * 마지막 안전망.
+ *
+ * 어디선가 처리하지 못한 오류가 새어 나오면 Node는 프로세스를 그냥 끝낸다.
+ * 관리자가 잘못된 값을 한 번 넣었다는 이유로 심사위원 전원의 서버가 멈춘다.
+ * 실제로 그렇게 죽는 것을 확인했다.
+ *
+ * 여기서 잡아 로그만 남기고 계속 살려 둔다.
+ * 잘못된 요청 하나가 전체를 멈추게 두지 않는다.
+ */
+process.on('uncaughtException', (err) => {
+  console.error('[치명] 처리되지 않은 오류 —', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[치명] 처리되지 않은 거부 —', reason);
 });
 
 const port = Number(process.env.PORT) || 3000;

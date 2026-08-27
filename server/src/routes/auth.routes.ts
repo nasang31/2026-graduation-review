@@ -1,9 +1,9 @@
-import { Router } from 'express';
+import { safeRouter } from '../safe';
 import { z } from 'zod';
 import { one, query, currentRound } from '../db';
 import { sign, hash, verify, auth, checkAdmin } from '../auth';
 
-const r = Router();
+const r = safeRouter();
 
 /**
  * 학생 로그인. ID와 초기 비밀번호가 모두 학번이다.

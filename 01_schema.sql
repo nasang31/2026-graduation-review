@@ -266,6 +266,30 @@ CREATE TABLE nomination (
 
 CREATE INDEX idx_nomination_round ON nomination (round) WHERE nominated;
 
+
+-- ------------------------------------------------------------
+-- 점수 회차 일치 검사
+-- ------------------------------------------------------------
+-- 점수의 회차는 그 작품이 속한 회차와 반드시 같아야 한다.
+-- 응용 계층에서 이미 막지만 여기서 한 번 더 잡는다.
+-- 이 값이 어긋나면 두 회차의 집계가 동시에 틀어지고,
+-- 화면 어디에도 드러나지 않아 성적이 나온 뒤에야 발견된다.
+CREATE OR REPLACE FUNCTION trg_score_round_match() RETURNS TRIGGER AS $$
+DECLARE aw_round SMALLINT;
+BEGIN
+    SELECT s.round INTO aw_round
+    FROM artwork a JOIN submission s ON s.id = a.submission_id
+    WHERE a.id = NEW.artwork_id;
+
+    IF aw_round IS DISTINCT FROM NEW.round THEN
+        RAISE EXCEPTION '점수의 회차(%)가 작품의 회차(%)와 다릅니다.', NEW.round, aw_round;
+    END IF;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql SET search_path = public, pg_temp;
+
+CREATE TRIGGER score_round_match BEFORE INSERT OR UPDATE ON score
+    FOR EACH ROW EXECUTE FUNCTION trg_score_round_match();
+
 -- 덮어쓰지 않는다. 수정하면 이력이 한 줄 쌓인다 (v5 §8-5).
 --
 -- score_id에 CASCADE를 걸지 않는다. 관리자가 점수를 리셋하면 score 행이 사라지는데

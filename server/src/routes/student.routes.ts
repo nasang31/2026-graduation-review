@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { safeRouter } from '../safe';
 import { z } from 'zod';
 import multer from 'multer';
 import sharp from 'sharp';
@@ -6,7 +6,7 @@ import { upload as uploadToStorage, publicUrl } from '../storage';
 import { query, one, tx, currentRound, roundState } from '../db';
 import { auth } from '../auth';
 
-const r = Router();
+const r = safeRouter();
 r.use(auth('student'));
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
