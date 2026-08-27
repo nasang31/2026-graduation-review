@@ -127,7 +127,7 @@ export async function sync(): Promise<{ sent: number; left: number; error?: stri
   const round = pending[0]?.round ?? pendingNoms[0].round;
   const batch = pending.filter((p) => p.round === round);
   const nomBatch = pendingNoms.filter((n) => n.round === round);
-  const startedAt = await get<string>(STORE_META, 'startedAt');
+  const startedAt = await get<string>(STORE_META, `startedAt:${judge.id}:${round}`);
 
   try {
     const r = await call('/judge/sync', {
@@ -177,7 +177,8 @@ export async function sync(): Promise<{ sent: number; left: number; error?: stri
 export async function logout() {
   await del(STORE_META, 'token');
   await del(STORE_META, 'judge');
-  await del(STORE_META, 'startedAt');
+  // 심사 시작 기록은 지우지 않는다. 심사위원별·회차별로 남아 있어야
+  // 태블릿을 잠시 넘겼다 돌아와도 다시 시작 화면을 보지 않는다.
 }
 
 /** 로그아웃해도 안전한지 확인한다. 미전송 점수가 있으면 알린다. */

@@ -10,6 +10,9 @@ import ScoreScreen from './screens/ScoreScreen';
 
 type View = 'login' | 'loading' | 'gate' | 'list' | 'score' | 'empty';
 
+/** 심사 시작 시각의 저장 키. 심사위원과 회차를 함께 묶는다. */
+export const startedKey = (judgeId: number, round: number) => `startedAt:${judgeId}:${round}`;
+
 export default function App() {
   const [view, setView] = useState<View>('loading');
   const [bundle, setBundle] = useState<Bundle | null>(null);
@@ -76,7 +79,20 @@ export default function App() {
 
     if (!b) { setView('empty'); return; }
 
-    const started = await get<string>(STORE_META, 'startedAt');
+    /**
+     * 심사 시작 기록은 심사위원별·회차별이다.
+     *
+     * 기기에 하나만 두면 1차에서 한 번 누른 것이 2·3차까지 따라와
+     * 시작 화면이 아예 뜨지 않고 곧바로 채점으로 들어간다.
+     * 태블릿을 나눠 쓰면 남이 누른 것이 내 기록이 되기도 한다.
+     */
+    let started = await get<string>(STORE_META, startedKey(judge.id, judge.round));
+
+    // 서버에도 같은 기록이 있다. 기기를 바꾸거나 앱을 지웠다 깔아도 이어지게 한다.
+    if (!started && b.judgingStartedAt) {
+      started = b.judgingStartedAt;
+      await put(STORE_META, startedKey(judge.id, judge.round), started);
+    }
     setView(started ? 'list' : 'gate');
   }, [refreshScores]);
 
@@ -118,7 +134,7 @@ export default function App() {
 
   async function beginJudging() {
     const at = new Date().toISOString();
-    await put(STORE_META, 'startedAt', at);
+    await put(STORE_META, startedKey(judgeId!, bundle!.round), at);
     setView('list');
     // 서버 기록은 연결이 있을 때만. 없으면 다음 동기화에 실려 간다.
     if (await isOnline()) startJudging(at).catch(() => {});
