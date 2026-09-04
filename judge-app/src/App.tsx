@@ -74,6 +74,17 @@ export default function App() {
           setView('login');
           return;
         }
+        /**
+         * 그 밖의 실패는 삼키지 않는다.
+         *
+         * 전에는 어떤 오류든 조용히 넘어가 '저장된 자료가 없습니다'만 떴다.
+         * 서버가 답을 못 준 것인지, 정말 자료가 없는 것인지 구별할 수 없어
+         * 현장에서 원인을 짚을 방법이 사라진다.
+         * 기기에 자료가 있으면 그것으로 계속 쓰되, 무슨 일이 있었는지는 알린다.
+         */
+        setNotice(b
+          ? `자료를 새로 받지 못했습니다. 기기에 저장된 자료로 진행합니다. (${e.message})`
+          : e.message);
       }
     }
 
@@ -190,9 +201,21 @@ export default function App() {
     return (
       <div className="center">
         <div className="card">
-          <h1>저장된 자료가 없습니다</h1>
-          <p>인터넷이 되는 곳에서 이 화면을 한 번 열어 주세요. 자료가 자동으로 기기에 저장됩니다.</p>
+          <h1>자료를 불러오지 못했습니다</h1>
+          {notice
+            ? <>
+                <p>서버가 다음과 같이 응답했습니다.</p>
+                <div className="err" style={{ marginBottom: 20 }}>{notice}</div>
+                <p>이 문구를 관리자에게 알려 주세요.</p>
+              </>
+            : <p>인터넷이 되는 곳에서 이 화면을 한 번 열어 주세요. 자료가 자동으로 기기에 저장됩니다.</p>}
           <button className="primary" onClick={boot}>다시 시도</button>
+          <button
+            onClick={doLogout}
+            style={{ display: 'block', width: '100%', marginTop: 12, padding: 10,
+                     color: 'var(--muted)', fontSize: 13 }}>
+            다른 계정으로 로그인
+          </button>
         </div>
       </div>
     );

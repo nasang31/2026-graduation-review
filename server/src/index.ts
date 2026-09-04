@@ -127,6 +127,22 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
   if (err?.code === '23503') {
     return res.status(400).json({ error: '연결된 자료를 찾을 수 없습니다.' });
   }
+
+  /**
+   * 데이터베이스에 표나 열이 없을 때(42P01·42703)는 원인을 그대로 알린다.
+   *
+   * 배포는 됐는데 마이그레이션을 실행하지 않으면 이 오류가 난다.
+   * '서버에서 문제가 발생했습니다'로만 뜨면 현장에서 원인을 짚을 방법이 없다.
+   * 무엇이 없는지 말해주면 SQL 한 번으로 끝나는 일이다.
+   */
+  if (err?.code === '42P01' || err?.code === '42703') {
+    return res.status(500).json({
+      error: '데이터베이스 준비가 끝나지 않았습니다. 관리자에게 알려 주세요.',
+      detail: err.message,
+      hint: 'Supabase에서 03·04·05 마이그레이션 SQL을 실행했는지 확인하세요.',
+    });
+  }
+
   res.status(500).json({ error: '서버에서 문제가 발생했습니다.' });
 });
 

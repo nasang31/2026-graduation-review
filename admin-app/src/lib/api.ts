@@ -181,10 +181,23 @@ export const resetAll = (keepSubmissions: boolean) =>
  * 내용을 받아서 창에 직접 써 넣는다.
  */
 export async function openSheets(round: number) {
-  const res = await fetch(`${API}/admin/print/sheets?round=${round}`, {
+  return openPrint(`/admin/print/sheets?round=${round}`);
+}
+
+/** 수업용 배포지. 학번을 주면 그 학생 한 명만 뽑는다. */
+export async function openHandouts(round: number, studentNo?: string) {
+  return openPrint(`/admin/print/handouts?round=${round}` +
+    (studentNo ? `&studentNo=${encodeURIComponent(studentNo)}` : ''));
+}
+
+async function openPrint(path: string) {
+  const res = await fetch(`${API}${path}`, {
     headers: { Authorization: `Bearer ${getToken()}` },
   });
-  if (!res.ok) throw new Error('심사서를 만들지 못했습니다.');
+  if (!res.ok) {
+    const b = await res.json().catch(() => ({}));
+    throw new Error(b.error ?? '인쇄물을 만들지 못했습니다.');
+  }
   const html = await res.text();
 
   const w = window.open('', '_blank');
@@ -193,6 +206,17 @@ export async function openSheets(round: number) {
   w.document.write(html);
   w.document.close();
 }
+
+export type Scoreboard = {
+  round: number; sealed: boolean; forceSealed: boolean;
+  students: {
+    studentNo: string; name: string; order: number | null;
+    works: { seq: number; title: string | null; isPresent: boolean; score: number | null; judged: number }[];
+    roundScore: number;
+  }[];
+};
+export const getScoreboard = (round: number) =>
+  call(`/admin/scoreboard?round=${round}`) as Promise<Scoreboard>;
 
 export const getNominations = (round: number) =>
   call(`/admin/nominations?round=${round}`) as Promise<{

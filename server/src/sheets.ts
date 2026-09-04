@@ -185,3 +185,213 @@ export function buildSheets(round: number, students: Student[], grades: string[]
 ${students.map(page).join('')}
 </body></html>`;
 }
+
+// ============================================================
+// 수업용 배포지
+// ============================================================
+
+type HandoutArtwork = {
+  seq: number;
+  isPresent: boolean;
+  title: string | null;
+  field: string | null;
+  overview: string | null;
+  keywords: (string | null)[];
+  content: string | null;
+  sizeW: number | null;
+  sizeH: number | null;
+  sizeD: number | null;
+  material: string | null;
+  imageUrl: string | null;
+};
+
+type HandoutStudent = {
+  studentNo: string;
+  name: string;
+  sourceTitle: string | null;
+  sourceAuthor: string | null;
+  sourceSynopsis: string | null;
+  artworks: HandoutArtwork[];
+};
+
+/** 줄바꿈을 살린다. 학생이 문단을 나눠 썼으면 그대로 보여야 고칠 때 헷갈리지 않는다. */
+const body = (v: string | null) => (v && v.trim() ? esc(v) : '');
+
+const mm = (a: number | null, b: number | null, c: number | null) =>
+  a || b || c ? `${a ?? '—'} × ${b ?? '—'} × ${c ?? '—'} mm` : '';
+
+/**
+ * 수업용 배포지.
+ *
+ * 심사 후 수업에서 학생이 자기 제출물을 보며 다음 회차 내용을 고치는 데 쓴다.
+ * 종이 심사서와 목적이 다르다. 저쪽은 심사위원이 등급을 매기는 종이이고
+ * 이쪽은 학생이 펜을 들고 고치는 종이다.
+ *
+ * 그래서 이렇게 만든다.
+ *
+ * - **점수를 싣지 않는다.** 점수는 학생 화면에서 따로 본다.
+ *   여기에 숫자가 있으면 고칠 곳을 보는 대신 점수를 먼저 본다.
+ * - **본문은 전문을 싣는다.** 요약하면 어디를 고칠지 알 수 없다.
+ * - **행간을 넓게 잡는다.** 기입란을 따로 두지 않고 줄 사이에 펜으로 쓰게 한다.
+ * - **매 페이지에 이름과 학번을 반복한다.** 30명이면 90장이 넘어 섞이기 쉽다.
+ *   표의 머리행을 쓰면 브라우저가 페이지마다 자동으로 다시 그려 준다.
+ * - **작품이 페이지 끝에서 시작되면 다음 장으로 넘긴다.**
+ * - **미제출 학생도 빈 양식으로 낸다.** 수업에서 처음부터 쓸 수 있다.
+ */
+export function buildHandouts(round: number, students: HandoutStudent[]): string {
+  const artwork = (a: HandoutArtwork | undefined, seq: number) => `
+    <div class="work">
+      <div class="work-head">
+        <h3>작품 ${seq}</h3>
+        ${a?.imageUrl ? `<img src="${esc(a.imageUrl)}" alt="">` : ''}
+      </div>
+
+      <div class="f">
+        <i>작품명</i>
+        <div class="w">${esc(a?.title) || '<span class="blank"></span>'}</div>
+      </div>
+      <div class="f">
+        <i>작업분야</i>
+        <div class="w">${esc(a?.field) || '<span class="blank"></span>'}</div>
+      </div>
+      <div class="f col">
+        <i>작업개요</i>
+        <div class="w long">${body(a?.overview ?? null) || '<span class="empty">— 비어 있음 —</span>'}</div>
+      </div>
+      <div class="f">
+        <i>키워드</i>
+        <div class="w kw">
+          ${[0, 1, 2, 3, 4].map((i) => {
+            const k = a?.keywords?.[i];
+            return `<span>${k ? esc(k) : ''}</span>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="f col">
+        <i>작업내용 및 목적</i>
+        <div class="w long">${body(a?.content ?? null) || '<span class="empty">— 비어 있음 —</span>'}</div>
+      </div>
+      <div class="f">
+        <i>크기</i>
+        <div class="w">${mm(a?.sizeW ?? null, a?.sizeH ?? null, a?.sizeD ?? null) || '<span class="blank"></span>'}</div>
+      </div>
+      <div class="f">
+        <i>재료</i>
+        <div class="w">${esc(a?.material) || '<span class="blank"></span>'}</div>
+      </div>
+    </div>`;
+
+  const page = (s: HandoutStudent) => `
+  <table class="doc">
+    <thead>
+      <tr><th>
+        <div class="run">
+          <b>${esc(s.name)}</b><span>${esc(s.studentNo)}</span>
+          <em>${round}차 제출 내용</em>
+        </div>
+      </th></tr>
+    </thead>
+    <tbody>
+      <tr><td>
+        <div class="src">
+          <div class="f">
+            <i>원작</i>
+            <div class="w">${esc(s.sourceTitle) || '<span class="blank"></span>'}</div>
+          </div>
+          <div class="f">
+            <i>작가</i>
+            <div class="w">${esc(s.sourceAuthor) || '<span class="blank"></span>'}</div>
+          </div>
+          <div class="f col">
+            <i>줄거리</i>
+            <div class="w long">${body(s.sourceSynopsis) || '<span class="empty">— 비어 있음 —</span>'}</div>
+          </div>
+        </div>
+        ${[1, 2, 3].map((seq) => artwork(s.artworks.find((a) => a.seq === seq), seq)).join('')}
+      </td></tr>
+    </tbody>
+  </table>`;
+
+  return `<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>${round}차 수업용 배포지</title>
+<style>
+  @page { size: A4 portrait; margin: 14mm 14mm 12mm; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: #111;
+    font-family: 'Pretendard', -apple-system, 'Apple SD Gothic Neo',
+                 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+    font-size: 10.5pt;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+
+  /*
+    학생 한 명이 표 하나다.
+    머리행(thead)을 쓰면 내용이 여러 장으로 넘어갈 때
+    브라우저가 페이지마다 이름과 학번을 다시 그려 준다.
+    30명이면 90장이 넘어가므로 섞였을 때 되찾을 수 있어야 한다.
+  */
+  table.doc { width: 100%; border-collapse: collapse; page-break-after: always; }
+  table.doc:last-of-type { page-break-after: auto; }
+  table.doc th, table.doc td { padding: 0; text-align: left; font-weight: normal; }
+
+  .run {
+    display: flex; align-items: baseline; gap: 4mm;
+    border-bottom: 1.5pt solid #111; padding: 2mm 0 2.5mm; margin-bottom: 5mm;
+  }
+  .run b { font-size: 13pt; }
+  .run span { color: #666; font-size: 9pt; }
+  .run em { margin-left: auto; font-style: normal; font-size: 9pt; color: #444; }
+
+  .src { padding-bottom: 3mm; border-bottom: 0.5pt solid #ccc; margin-bottom: 2mm; }
+
+  /* 작품이 페이지 끝에서 시작되면 통째로 다음 장으로 넘긴다 */
+  .work { page-break-inside: avoid; padding-top: 5mm; }
+  .work-head {
+    display: flex; align-items: center; gap: 4mm;
+    border-top: 1.2pt solid #111; padding-top: 2.5mm; margin-bottom: 3mm;
+  }
+  .work-head h3 { margin: 0; font-size: 11.5pt; font-weight: 700; }
+  .work-head img {
+    margin-left: auto; width: 26mm; height: 19mm;
+    object-fit: cover; border: 0.5pt solid #ccc;
+  }
+
+  .f { display: flex; gap: 4mm; padding: 1.5mm 0; }
+  .f.col { display: block; }
+  .f > i {
+    flex: none; width: 26mm; font-style: normal;
+    font-size: 9pt; color: #777; padding-top: 0.6mm;
+  }
+  .f.col > i { display: block; margin-bottom: 1mm; }
+  .f > .w { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+
+  /*
+    본문. 행간을 넓게 잡아 줄 사이에 펜으로 고쳐 쓰게 한다.
+    기입란을 따로 두지 않는 이유는, 고칠 곳은 원문 옆이지 종이 아래가 아니기 때문이다.
+  */
+  .w.long { white-space: pre-wrap; line-height: 2.5; padding-left: 2mm; }
+  .empty { color: #bbb; }
+  .blank { display: inline-block; width: 60mm; border-bottom: 0.5pt solid #bbb; height: 4mm; }
+
+  .kw { display: flex; gap: 2mm; }
+  .kw span {
+    flex: 1; border-bottom: 0.5pt solid #bbb; min-height: 6mm;
+    padding: 0 1mm; font-size: 9.5pt;
+  }
+
+  .hint { padding: 6mm 10mm; background: #fdf7e6; border-bottom: 1pt solid #e0d3a0; font-size: 10pt; }
+  @media print { .hint { display: none; } }
+</style></head>
+<body>
+<div class="hint">
+  <b>인쇄하려면 Ctrl+P (Mac은 ⌘+P)를 누르세요.</b>
+  용지 A4, 여백 기본값, 배경 그래픽 켜기로 인쇄하시면 됩니다.
+  학생 ${students.length}명 · 학생마다 2~3장입니다.
+  줄 사이에 펜으로 고쳐 쓸 수 있도록 행간을 넓게 잡았습니다.
+</div>
+${students.map(page).join('')}
+</body></html>`;
+}

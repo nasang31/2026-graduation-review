@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { query, one, tx, currentRound, roundState } from '../db';
 import { auth, hash } from '../auth';
 import { publicUrl } from '../storage';
-import { buildSheets } from '../sheets';
+import { buildSheets, buildHandouts } from '../sheets';
 
 const r = safeRouter();
 r.use(auth('admin'));
@@ -926,6 +926,130 @@ r.get('/print/sheets', async (req, res) => {
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(buildSheets(round, rows as any, grades.map((g) => g.grade)));
+});
+
+// ------------------------------------------------------------
+// 회차별 점수표
+// ------------------------------------------------------------
+
+/** 작품명과 작품별 평균, 회차 평균을 한 줄에 담는다. 학생 화면과 같은 형식이다. */
+async function scoreboard(round: number) {
+  const rows = await query(`
+    SELECT st.student_no AS "studentNo",
+           st.name,
+           s.display_order AS "order",
+           MAX(CASE WHEN a.seq = 1 THEN a.title END) AS "t1",
+           MAX(CASE WHEN a.seq = 2 THEN a.title END) AS "t2",
+           MAX(CASE WHEN a.seq = 3 THEN a.title END) AS "t3",
+           bool_or(a.seq = 1 AND a.is_present) AS "p1",
+           bool_or(a.seq = 2 AND a.is_present) AS "p2",
+           bool_or(a.seq = 3 AND a.is_present) AS "p3",
+           MAX(CASE WHEN a.seq = 1 THEN v.avg_points END) AS "s1",
+           MAX(CASE WHEN a.seq = 2 THEN v.avg_points END) AS "s2",
+           MAX(CASE WHEN a.seq = 3 THEN v.avg_points END) AS "s3",
+           MAX(CASE WHEN a.seq = 1 THEN v.judged_count END) AS "n1",
+           MAX(CASE WHEN a.seq = 2 THEN v.judged_count END) AS "n2",
+           MAX(CASE WHEN a.seq = 3 THEN v.judged_count END) AS "n3",
+           COALESCE(MAX(sr.round_score), 0) AS "roundScore"
+    FROM student st
+    JOIN submission s ON s.student_id = st.id AND s.round = $1
+    LEFT JOIN artwork a ON a.submission_id = s.id
+    LEFT JOIN v_artwork_score v ON v.artwork_id = a.id
+    LEFT JOIN v_student_round sr ON sr.student_id = st.id AND sr.round = $1
+    GROUP BY st.id, st.student_no, st.name, s.display_order
+    ORDER BY s.display_order NULLS LAST, st.student_no
+  `, [round]);
+
+  // 미제출 작품은 0점이 아니라 '미제출'이다.
+  // 0으로 보이면 심사위원이 0점을 준 것으로 읽힌다. 둘은 전혀 다른 이야기다.
+  return rows.map((r: any) => ({
+    studentNo: r.studentNo, name: r.name, order: r.order,
+    works: [1, 2, 3].map((i) => ({
+      seq: i,
+      title: r[`t${i}`],
+      isPresent: !!r[`p${i}`],
+      score: r[`p${i}`] ? Number(r[`s${i}`] ?? 0) : null,
+      judged: Number(r[`n${i}`] ?? 0),
+    })),
+    roundScore: Number(r.roundScore),
+  }));
+}
+
+r.get('/scoreboard', async (req, res) => {
+  const round = Number(req.query.round) || await currentRound();
+  const st = await roundState(round);
+  res.json({
+    round,
+    sealed: !!st?.sealed_at,
+    forceSealed: !!st?.force_sealed,
+    students: await scoreboard(round),
+  });
+});
+
+r.get('/export/scoreboard', async (req, res) => {
+  const round = Number(req.query.round) || await currentRound();
+  const rows = await scoreboard(round);
+  const cell = (w: any) => (w.isPresent ? w.score.toFixed(1) : '미제출');
+  sendCsv(res, `졸업심사_${round}차_점수표.csv`, [
+    ['학번', '이름', '작품1', '점수', '작품2', '점수', '작품3', '점수', `${round}차 평균`],
+    ...rows.map((r0) => [
+      r0.studentNo, r0.name,
+      r0.works[0].title ?? '', cell(r0.works[0]),
+      r0.works[1].title ?? '', cell(r0.works[1]),
+      r0.works[2].title ?? '', cell(r0.works[2]),
+      r0.roundScore.toFixed(2),
+    ]),
+  ]);
+});
+
+/**
+ * 수업용 배포지.
+ *
+ * 심사 후 수업에서 학생이 자기 제출물을 보며 다음 회차를 준비하는 데 쓴다.
+ * 점수는 싣지 않는다. 학생 화면에서 따로 본다.
+ *
+ * `studentNo`를 주면 그 학생 한 명만 뽑는다.
+ * 90장 중 한 장이 잘못 나왔을 때 전체를 다시 인쇄하지 않아도 된다.
+ */
+r.get('/print/handouts', async (req, res) => {
+  const round = Number(req.query.round) || await currentRound();
+  const only = typeof req.query.studentNo === 'string' ? req.query.studentNo : null;
+
+  const rows = await query(`
+    SELECT st.student_no   AS "studentNo",
+           st.name,
+           s.source_title    AS "sourceTitle",
+           s.source_author   AS "sourceAuthor",
+           s.source_synopsis AS "sourceSynopsis",
+           COALESCE(
+             json_agg(json_build_object(
+               'seq', a.seq, 'isPresent', a.is_present, 'title', a.title,
+               'field', a.field, 'overview', a.overview,
+               'keywords', ARRAY[a.keyword1,a.keyword2,a.keyword3,a.keyword4,a.keyword5],
+               'content', a.content,
+               'sizeW', a.size_w, 'sizeH', a.size_h, 'sizeD', a.size_d,
+               'material', a.material, 'imagePath', a.image_path
+             ) ORDER BY a.seq) FILTER (WHERE a.id IS NOT NULL), '[]'
+           ) AS artworks
+    FROM student st
+    JOIN submission s ON s.student_id = st.id AND s.round = $1
+    LEFT JOIN artwork a ON a.submission_id = s.id
+    WHERE ($2::text IS NULL OR st.student_no = $2)
+    GROUP BY st.id, st.student_no, st.name, s.display_order,
+             s.source_title, s.source_author, s.source_synopsis
+    ORDER BY s.display_order NULLS LAST, st.student_no
+  `, [round, only]);
+
+  if (!rows.length) {
+    return res.status(404).json({ error: '해당하는 학생이 없습니다.' });
+  }
+
+  for (const r0 of rows as any[]) {
+    for (const a of r0.artworks) a.imageUrl = publicUrl(a.imagePath);
+  }
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(buildHandouts(round, rows as any));
 });
 
 r.get('/score-history', async (_req, res) => {

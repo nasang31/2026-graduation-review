@@ -276,4 +276,75 @@ r.post('/submission/unsubmit', async (req, res) => {
   res.json({ ok: true });
 });
 
+/**
+ * 내 점수.
+ *
+ * 회차가 마감되면 곧바로 보인다. 관리자가 따로 여는 절차를 두지 않는다.
+ * 마감 전에는 점수가 아직 다 들어오지 않았을 수 있어 보여주지 않는다.
+ *
+ * **심사위원별 점수는 어떤 경우에도 내려보내지 않는다.**
+ * 누가 낮게 줬는지 학생이 추측하게 되고 심사위원이 부담을 느낀다.
+ * 조회 자체에 심사위원 정보를 넣지 않아 화면에서 실수로 드러날 여지를 없앤다.
+ *
+ * 목적은 성적 통보가 아니라 다음 회차 준비다.
+ * 그래서 작품별로 나눠 보여주고, 이전 회차가 있으면 증감을 함께 보여준다.
+ */
+r.get('/results', async (req, res) => {
+  const rounds = await query<{ round: number; weight: string }>(
+    'SELECT round, weight FROM round_state WHERE sealed_at IS NOT NULL ORDER BY round'
+  );
+  if (!rounds.length) return res.json({ rounds: [] });
+
+  const rows = await query(`
+    SELECT s.round,
+           a.seq,
+           a.title,
+           a.is_present   AS "isPresent",
+           v.avg_points   AS "score",
+           sr.round_score AS "roundScore"
+    FROM submission s
+    LEFT JOIN artwork a ON a.submission_id = s.id
+    LEFT JOIN v_artwork_score v ON v.artwork_id = a.id
+    LEFT JOIN v_student_round sr ON sr.student_id = s.student_id AND sr.round = s.round
+    WHERE s.student_id = $1 AND s.round = ANY($2::int[])
+    ORDER BY s.round, a.seq
+  `, [req.user!.id, rounds.map((r0) => r0.round)]);
+
+  const byRound = new Map<number, any>();
+  for (const r0 of rows as any[]) {
+    if (!byRound.has(r0.round)) {
+      byRound.set(r0.round, { round: r0.round, roundScore: Number(r0.roundScore ?? 0), works: [] });
+    }
+    if (!r0.seq) continue;
+    byRound.get(r0.round).works.push({
+      seq: r0.seq,
+      title: r0.title,
+      isPresent: r0.isPresent,
+      // 미제출은 0점이 아니라 미제출이다. 심사위원이 0점을 준 것과 다르다.
+      score: r0.isPresent ? Number(r0.score ?? 0) : null,
+    });
+  }
+
+  const list = [...byRound.values()].sort((a, b) => a.round - b.round);
+
+  // 이전 회차와의 증감. 작품을 고쳐서 다시 참여하는 것이 목적이라 변화가 보여야 한다.
+  for (let i = 1; i < list.length; i++) {
+    list[i].delta = Number((list[i].roundScore - list[i - 1].roundScore).toFixed(2));
+    list[i].prevRound = list[i - 1].round;
+  }
+
+  /**
+   * 가장 낮은 작품. 제출한 것 중에서만 고른다.
+   * 미제출을 최저로 뽑으면 작품을 덜 낸 학생 전원에게 같은 안내가 나가 의미가 없다.
+   */
+  for (const r0 of list) {
+    const present = r0.works.filter((w: any) => w.isPresent);
+    r0.weakest = present.length > 1
+      ? present.reduce((a: any, b: any) => (b.score < a.score ? b : a)).seq
+      : null;
+  }
+
+  res.json({ rounds: list });
+});
+
 export default r;

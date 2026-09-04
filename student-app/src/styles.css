@@ -75,6 +75,56 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .ghost-btn:hover { background: var(--paper); }
 
 /* ============================================================
+   상단 탭
+   ============================================================ */
+.maintabs { max-width: 880px; margin: 0 auto; padding: 0 24px; display: flex; gap: 2px; }
+.maintabs button {
+  padding: 10px 18px; font-size: 14px; color: var(--muted);
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.maintabs button[aria-selected="true"] {
+  color: var(--ink); font-weight: 600; border-bottom-color: var(--ink);
+}
+
+/* ============================================================
+   내 점수
+
+   성적 통보가 아니라 다음 회차 준비를 위한 화면이다.
+   등수를 크게 띄우지 않고 작품별로 나눠 보여준다.
+   가장 낮은 작품에만 표시를 두어 어디부터 손볼지 알게 한다.
+   ============================================================ */
+.result {
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); padding: 22px 24px; margin: 22px 0;
+}
+.result-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 18px; }
+.result-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.result-head .total { margin-left: auto; text-align: right; }
+.result-head .total b { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; }
+.result-head .total span { display: block; font-size: 12px; margin-top: 2px; }
+.result-head .total .up { color: var(--ok); }
+.result-head .total .down { color: var(--danger); }
+
+.result-works { border-top: 1px solid var(--line); }
+.rw {
+  display: flex; align-items: center; gap: 14px;
+  padding: 13px 0; border-bottom: 1px solid var(--line);
+}
+.rw-no { width: 54px; flex: none; font-size: 13px; color: var(--muted); }
+.rw-title { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.rw-score {
+  font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums;
+  min-width: 60px; text-align: right;
+}
+.rw-score .none { color: var(--faint); font-weight: 400; }
+
+/* 가장 낮은 작품. 제출한 것 중에서만 고른다 */
+.rw[data-weak="true"] { background: var(--brass-bg); margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
+.rw[data-weak="true"] .rw-score { color: var(--brass); }
+
+.advice { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
+
+/* ============================================================
    알림 띠
    ============================================================ */
 .banner {

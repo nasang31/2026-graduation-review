@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as api from '../lib/api';
+import { Fragment } from 'react';
 import { Modal } from './Operations';
 
 const when = (s: string | null) =>
@@ -119,6 +120,11 @@ export function Students({ onError }: { onError: (m: string) => void }) {
                   <button className="mini" onClick={async () => {
                     await api.resetPassword(r.studentNo); await load(round);
                   }}>비번 초기화</button>{' '}
+                  {/* 90장 중 한 장이 잘못 나왔을 때 전체를 다시 인쇄하지 않아도 된다 */}
+                  <button className="mini" onClick={async () => {
+                    try { await api.openHandouts(round, r.studentNo); }
+                    catch (e: any) { onError(e.message); }
+                  }}>배포지</button>{' '}
                   <button className="mini warn" onClick={async () => {
                     try {
                       setReason('');
@@ -394,15 +400,18 @@ export function Judges({ onError }: { onError: (m: string) => void }) {
 // ================================================================
 export function Results({ onError }: { onError: (m: string) => void }) {
   const [d, setD] = useState<Awaited<ReturnType<typeof api.getResults>> | null>(null);
+  const [round, setRound] = useState(1);
+  const [sb, setSb] = useState<api.Scoreboard | null>(null);
 
   useEffect(() => { api.getResults().then(setD).catch((e) => onError(e.message)); }, [onError]);
+  useEffect(() => { api.getScoreboard(round).then(setSb).catch((e) => onError(e.message)); },
+            [round, onError]);
 
   if (!d) return <div className="page"><p style={{ color: 'var(--muted)' }}>불러오는 중</p></div>;
 
   return (
     <div className="page">
       <h2>결과</h2>
-      <p className="sub">최종 = 1차 × 0.2 + 2차 × 0.3 + 3차 × 0.5</p>
 
       {!d.canFinalize && (
         <div className="note" data-tone="brass">
@@ -433,6 +442,74 @@ export function Results({ onError }: { onError: (m: string) => void }) {
           </span>
         )}
       </div>
+
+      {/* 회차별 점수표 — 작품명과 작품별 점수를 함께 본다.
+          작품별로 보면 어느 작품이 계속 약한지가 드러난다. 수업 지도에 쓸 정보다. */}
+      <h2 style={{ marginTop: 8 }}>회차별 점수표</h2>
+      <p className="sub">
+        작품별 점수는 그 작품을 채점한 심사위원들의 평균입니다. 미제출 작품은 0점으로 집계됩니다.
+      </p>
+
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14 }}>
+        <div className="roundpick">
+          {[1, 2, 3].map((n) => (
+            <button key={n} aria-pressed={round === n} onClick={() => setRound(n)}>{n}차</button>
+          ))}
+        </div>
+        {sb && !sb.sealed && <span className="pill wait">마감 전 · 값이 바뀔 수 있습니다</span>}
+        {sb?.forceSealed && <span className="pill no">강제 마감된 회차</span>}
+        <span style={{ flex: 1 }} />
+        <button className="mini" onClick={async () => {
+          try { await api.download(`/admin/export/scoreboard?round=${round}`, '점수표.csv'); }
+          catch (e: any) { onError(e.message); }
+        }}>{round}차 점수표 내려받기</button>
+        <button className="mini" onClick={async () => {
+          try { await api.openHandouts(round); } catch (e: any) { onError(e.message); }
+        }}>수업용 배포지 인쇄</button>
+      </div>
+
+      <div className="tablewrap" style={{ marginBottom: 32 }}>
+        <table>
+          <thead>
+            <tr>
+              <th>학번</th><th>이름</th>
+              <th>작품 1</th><th className="num">점수</th>
+              <th>작품 2</th><th className="num">점수</th>
+              <th>작품 3</th><th className="num">점수</th>
+              <th className="num">{round}차 평균</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sb?.students.map((s) => (
+              <tr key={s.studentNo}>
+                <td style={{ color: 'var(--muted)' }}>{s.studentNo}</td>
+                <td><b>{s.name}</b></td>
+                {s.works.map((w) => (
+                  <Fragment key={w.seq}>
+                    <td className="wide" style={{ maxWidth: 200, overflow: 'hidden',
+                                                  textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {w.isPresent ? (w.title ?? '—') : <span style={{ color: 'var(--faint)' }}>미제출</span>}
+                    </td>
+                    <td className="num">
+                      {w.isPresent
+                        ? <>
+                            {w.score!.toFixed(1)}
+                            {w.judged > 0 && w.judged < 4 &&
+                              <span className="pill wait" style={{ marginLeft: 5 }}>{w.judged}명</span>}
+                          </>
+                        : <span style={{ color: 'var(--faint)' }}>0</span>}
+                    </td>
+                  </Fragment>
+                ))}
+                <td className="num"><b>{s.roundScore.toFixed(2)}</b></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h2>최종 결과</h2>
+      <p className="sub">최종 = 1차 × 0.2 + 2차 × 0.3 + 3차 × 0.5</p>
 
       <div className="tablewrap">
         <table>

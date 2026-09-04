@@ -4,6 +4,7 @@ import {
   saveSnapshot, saveSubmission, submit, unsubmit,
 } from '../lib/api';
 import ArtworkForm from '../components/ArtworkForm';
+import Results from './Results';
 
 const blank = (seq: number): Artwork => ({
   seq, title: null, field: null, overview: null, keywords: [null, null, null, null, null],
@@ -25,6 +26,7 @@ export default function SubmitForm({ name, onLogout }: { name: string; onLogout:
   }>(null);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [tab, setTab] = useState<'submit' | 'results'>('submit');
 
   const timer = useRef<number | null>(null);
   const dirty = useRef(false);
@@ -198,9 +200,16 @@ export default function SubmitForm({ name, onLogout }: { name: string; onLogout:
           <span className="me">{name}</span>
           <button className="ghost-btn" onClick={onLogout}>로그아웃</button>
         </div>
+        <div className="maintabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'submit'} onClick={() => setTab('submit')}>제출</button>
+          <button role="tab" aria-selected={tab === 'results'} onClick={() => setTab('results')}>내 점수</button>
+        </div>
       </header>
 
       <div className="wrap">
+        {tab === 'results' && <Results />}
+
+        <div style={{ display: tab === 'submit' ? undefined : 'none' }}>
         {error && <div className="banner" data-tone="lock"><b>{error}</b></div>}
         {flash && <div className="banner" data-tone="ok">{flash}</div>}
 
@@ -276,9 +285,10 @@ export default function SubmitForm({ name, onLogout }: { name: string; onLogout:
             />
           </section>
         ))}
+        </div>
       </div>
 
-      <div className="actionbar">
+      <div className="actionbar" style={{ display: tab === 'submit' ? undefined : 'none' }}>
         <div className="inner">
           <span className={`state ${save}`}>
             {readOnly ? '' :

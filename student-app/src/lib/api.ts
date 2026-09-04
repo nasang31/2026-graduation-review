@@ -73,6 +73,18 @@ export const carryOver = () =>
 export const submit = () =>
   call('/student/submission/submit', { method: 'POST' }) as Promise<{ warnings: string[] }>;
 
+export type RoundResult = {
+  round: number;
+  roundScore: number;
+  delta?: number;
+  prevRound?: number;
+  weakest: number | null;
+  works: { seq: number; title: string | null; isPresent: boolean; score: number | null }[];
+};
+
+export const fetchResults = () =>
+  call('/student/results') as Promise<{ rounds: RoundResult[] }>;
+
 export const unsubmit = () => call('/student/submission/unsubmit', { method: 'POST' });
 
 export async function uploadImage(seq: number, file: File) {
